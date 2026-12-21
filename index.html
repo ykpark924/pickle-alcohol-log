@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>술정리 관리소</title>
-<meta name="app-version" content="2026.12.21-r4">
+<meta name="app-version" content="2026.12.21-r5">
 <style>
   :root {
     --ground: #F6F7F9;
@@ -470,14 +470,14 @@
 
   <div class="list-head">
     <span class="quiet" id="listCount">0종</span>
-    <a class="prompt-link" href="prompt:술정리 관리소에 병 사진으로 새 술을 등록해 줘. 라벨에서 이름, 주종, 용량, 도수를 읽어서 채워 줘.">💬 피클에 사진으로 등록 맡기기</a>
+    <a class="prompt-link" id="promptLink" href="prompt:술정리 관리소에 병 사진으로 새 술을 등록해 줘. 라벨에서 이름, 주종, 용량, 도수를 읽어서 채워 줘.">💬 피클에 사진으로 등록 맡기기</a>
   </div>
 
   <div id="list" class="list" aria-live="polite"></div>
 
   <div id="empty" class="card empty" hidden>
-    <p class="empty-title">아직 기록한 술이 없어요</p>
-    <p class="empty-sub">사진을 찍어 올리면 술 공간이 바로 만들어져요. [+ 새 술]을 눌러 시작해 보세요.</p>
+    <p class="empty-title" id="emptyTitle">아직 기록한 술이 없어요</p>
+    <p class="empty-sub" id="emptySub">사진을 찍어 올리면 술 공간이 바로 만들어져요. [+ 새 술]을 눌러 시작해 보세요.</p>
   </div>
 
   <footer class="footbar" id="footbar"><a id="footLink" href="https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/" target="_blank" rel="noopener">🎮 용호유희</a> | 제작 · 원심무형</footer>
@@ -731,9 +731,13 @@
 (function () {
   'use strict';
 
-  var VERSION = '2026.12.21-r4';
+  var VERSION = '2026.12.21-r5';
   var NOTICE_SEEN = 'al_notice_seen';
   var RELEASES = [
+    { v: "2026.12.21-r5", when: "2026-12-21", title: "🔒 내 술만 보기", items: [
+      '술 기록은 앱을 함께 쓰는 사람마다 자기 술만 보여요.',
+      '보기 전용 화면에서는 기록이 보이지 않아요.'
+    ] },
     { v: "2026.12.21-r4", when: "2026-12-21", title: "📲 설치·공유", items: [
       '📲 앱 설치 창에서 내 피클에 설치하거나 설치 파일(.zip)·GitHub 주소로 다른 사람에게 보낼 수 있어요.',
       "처음 설치하면 예시 항목 「티처스 하이랜드 크림 (Teacher's)」이 1건 들어 있어요. 지워도 다시 생기지 않아요.",
@@ -752,7 +756,7 @@
       '🥃 +1회 버튼으로 마신 횟수를 쌓고, 재구매 판정과 의견을 남겨요.'
     ] }
   ];
-  var ME = { role: 'viewer', is_owner: false, can_edit: false, owner_stats: null };
+  var ME = { role: 'viewer', is_owner: false, can_edit: false, owner_stats: null, locked: false };
   var bundleUrl = null;
   var bundleBusy = false;
 
@@ -866,6 +870,47 @@
   function toggleIn(arr, value) {
     var i = arr.indexOf(value);
     if (i >= 0) arr.splice(i, 1); else arr.push(value);
+  }
+  /* 보기 전용이면 기록이 하나도 보이지 않는다 (api/load 의 locked · viewer 의 api/state). */
+  function isLocked() {
+    return !!ME.locked && !ME.load_error;
+  }
+
+  // ------------------------------------------------------------ photos
+  // 신원 헤더는 앱이 fetch 에만 붙여 주므로, 소유자 확인이 붙은 사진은 fetch 로 받아
+  // blob 주소로 그린다 (img src 로 바로 불러도 헤더가 붙는 곳에서는 그대로 동작한다).
+  var photoUrls = {};
+  function photoBlobUrl(url) {
+    if (!url) return Promise.resolve('');
+    if (photoUrls[url]) return photoUrls[url];
+    var p = fetch(url, { cache: 'no-store' }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.blob();
+    }).then(function (blob) {
+      return URL.createObjectURL(blob);
+    });
+    photoUrls[url] = p;
+    p.catch(function () { delete photoUrls[url]; });
+    return p;
+  }
+  function hydratePhotos(root) {
+    if (!root) return;
+    Array.prototype.forEach.call(root.querySelectorAll('img[data-photo]'), function (img) {
+      var url = img.getAttribute('data-photo');
+      photoBlobUrl(url).then(function (src) {
+        img.src = src;
+      }).catch(function () {
+        if (img.classList.contains('thumb-img')) {
+          img.remove();
+        } else if (img.classList.contains('hero-img')) {
+          img.remove();
+          var ph = document.getElementById('detailPh');
+          if (ph) ph.hidden = false;
+        } else if (img.parentNode) {
+          img.parentNode.innerHTML = '<span>사진 없음</span>';
+        }
+      });
+    });
   }
 
   // ------------------------------------------------------------ server calls
@@ -1002,7 +1047,7 @@
   function cardHtml(d) {
     var name = d.name || '이름 없는 술';
     var r = ratingOf(d);
-    var img = d.photo ? '<img class="thumb-img" src="' + esc(d.photo) + '" alt="" loading="lazy">' : '';
+    var img = d.photo ? '<img class="thumb-img" data-photo="' + esc(d.photo) + '" alt="">' : '';
     return '<article class="card drink" data-id="' + esc(d.id) + '" tabindex="0" role="button" aria-label="' + esc(name) + ' 자세히 보기">' +
       '<div class="thumb"><span class="fallback">' + esc(firstChar(name)) + '</span>' + img + '</div>' +
       '<div class="body">' +
@@ -1025,6 +1070,13 @@
     setText('listCount', items.length + '종');
     if (!state.drinks.length) {
       list.innerHTML = '';
+      if (isLocked()) {
+        setText('emptyTitle', '기록은 등록한 사람만 볼 수 있어요');
+        setText('emptySub', '술 기록은 등록한 사람의 화면에서만 보여요.');
+      } else {
+        setText('emptyTitle', '아직 기록한 술이 없어요');
+        setText('emptySub', '사진을 찍어 올리면 술 공간이 바로 만들어져요. [+ 새 술]을 눌러 시작해 보세요.');
+      }
       empty.hidden = false;
       return;
     }
@@ -1034,9 +1086,7 @@
       return;
     }
     list.innerHTML = items.map(cardHtml).join('');
-    Array.from(list.querySelectorAll('img.thumb-img')).forEach(function (img) {
-      img.addEventListener('error', function () { img.remove(); });
-    });
+    hydratePhotos(list);
   }
 
   function renderAll() {
@@ -1053,11 +1103,13 @@
     if (nb) nb.hidden = !ME.can_edit;
     var de = document.getElementById('detailEdit');
     if (de) de.hidden = !ME.can_edit;
+    var pl = document.getElementById('promptLink');
+    if (pl) pl.hidden = !ME.can_edit;
     var b = document.getElementById('viewBanner');
     if (!b) return;
-    if (ME.view_only) {
+    if (ME.view_only || isLocked()) {
       b.hidden = false;
-      b.textContent = '이 화면은 보기 전용이에요. 새로 기록하거나 고치려면 앱을 함께 쓰기로 들어와야 해요.';
+      b.textContent = '이 화면은 보기 전용이에요. 술을 기록하고 고치려면 앱을 함께 쓰기로 들어와야 해요.';
     } else if (ME.load_error) {
       b.hidden = false;
       b.textContent = '술 목록을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.';
@@ -1130,7 +1182,9 @@
   }
 
   function applyLoad(data) {
-    state.drinks = ((data && Array.isArray(data.drinks)) ? data.drinks : []).map(normalizeDrink);
+    var drinks = (data && Array.isArray(data.drinks)) ? data.drinks : [];
+    if (isLocked()) drinks = [];   // 잠긴 화면에는 옛 응답에 술이 실려 와도 그리지 않는다
+    state.drinks = drinks.map(normalizeDrink);
     renderAll();
     if (state.detailId) {
       if (findDrink(state.detailId)) renderDetail(); else closeDetail();
@@ -1207,7 +1261,7 @@
     return '' +
       '<div class="hero' + (d.photo ? '' : ' hero-empty') + '">' +
         '<span class="hero-ph" id="detailPh"' + (d.photo ? ' hidden' : '') + '>사진 없음</span>' +
-        (d.photo ? '<img class="hero-img" src="' + esc(d.photo) + '" alt="' + esc(name) + ' 사진">' : '') +
+        (d.photo ? '<img class="hero-img" data-photo="' + esc(d.photo) + '" alt="' + esc(name) + ' 사진">' : '') +
       '</div>' +
       '<h2 class="detail-name">' + esc(name) + '</h2>' +
       '<div class="badges">' + badgesHtml(d) + '</div>' +
@@ -1257,13 +1311,7 @@
     clearReviewArmed = false;
     clearTimeout(clearReviewTimer);
     var img = document.querySelector('#detailBody .hero-img');
-    if (img) {
-      img.addEventListener('error', function () {
-        img.remove();
-        var ph = document.getElementById('detailPh');
-        if (ph) ph.hidden = false;
-      });
-    }
+    if (img) hydratePhotos(document.getElementById('detailBody'));
     document.getElementById('detailSheet').hidden = false;
     syncScrollLock();
   }
@@ -1464,9 +1512,8 @@
     var el = document.getElementById('editorPhotoPreview');
     var url = state.editing ? state.editing.photo : '';
     if (url) {
-      el.innerHTML = '<img src="' + esc(url) + '" alt="술 사진">';
-      var img = el.querySelector('img');
-      img.addEventListener('error', function () { el.innerHTML = '<span>사진 없음</span>'; });
+      el.innerHTML = '<img data-photo="' + esc(url) + '" alt="술 사진">';
+      hydratePhotos(el);
     } else {
       el.innerHTML = '<span>사진 없음</span>';
     }
@@ -1809,6 +1856,7 @@
       role: j.role || 'viewer',
       is_owner: !!j.is_owner,
       can_edit: !!j.can_edit,
+      locked: j.locked === undefined ? !j.can_edit : !!j.locked,
       owner_stats: j.owner_stats || ME.owner_stats || null
     };
     applyLoad(j);
@@ -1825,13 +1873,15 @@
       checkNotice();
     }).catch(function () {
       // 보기 전용 링크(서버 응답 없음) — 마지막 api/load 응답(window.initialData)으로 그린다.
-      ME = { role: 'viewer', is_owner: false, can_edit: false, owner_stats: null, view_only: true };
+      ME = { role: 'viewer', is_owner: false, can_edit: false, owner_stats: null, view_only: true, locked: true };
       var init = window.initialData;
       if (init && init.ok && Array.isArray(init.drinks)) {
+        ME.locked = init.locked !== false;
         applyLoad(init);
         checkNotice();
       } else {
         ME.view_only = false;
+        ME.locked = false;
         ME.load_error = true;
         applyLoad({ drinks: [] });
       }
