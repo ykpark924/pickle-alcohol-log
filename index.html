@@ -1,0 +1,1849 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>술정리 관리소</title>
+<meta name="app-version" content="2026.12.21-r4">
+<style>
+  :root {
+    --ground: #F6F7F9;
+    --card: #FFFFFF;
+    --fill: #F3F4F6;
+    --line: #E3E5E9;
+    --text: #111214;
+    --quiet: #6B7078;
+    --faint: #9AA0A8;
+    --key: #000000;
+    --on-key: #FFFFFF;
+    --red: #B42318;
+    --red-soft: #FCE9E7;
+    --green: #166534;
+    --green-soft: #E4F5EA;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground: #101114;
+      --card: #1B1D22;
+      --fill: rgb(255 255 255 / .07);
+      --line: #2C2F36;
+      --text: #F4F5F7;
+      --quiet: #B6BAC4;
+      --faint: #7E8490;
+      --key: #F4F5F7;
+      --on-key: #111214;
+      --red: #FCA5A5;
+      --red-soft: rgb(252 165 165 / .14);
+      --green: #86EFAC;
+      --green-soft: rgb(134 239 172 / .14);
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--ground);
+    color: var(--text);
+    font-family: Pretendard, system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+    -webkit-tap-highlight-color: transparent;
+    line-height: 1.45;
+    font-size: 15px;
+    -webkit-font-smoothing: antialiased;
+  }
+  body.no-scroll { overflow: hidden; }
+  button, input, textarea { font-family: inherit; }
+  button { color: inherit; }
+
+  .wrap { max-width: 980px; margin: 0 auto; padding: 16px 16px calc(32px + env(safe-area-inset-bottom)); }
+
+  /* ---------- header ---------- */
+  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .heading { min-width: 0; flex: 1 1 170px; }
+  h1 { margin: 0; font-size: 24px; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; text-wrap: balance; }
+  .sub { margin: 4px 0 0; font-size: 13px; color: var(--quiet); }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px;
+    background: var(--fill); color: var(--text);
+    font-size: 14px; font-weight: 700; line-height: 1;
+    cursor: pointer; text-decoration: none; white-space: nowrap;
+    transition: transform 120ms ease-out, opacity 120ms ease-out;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { background: var(--key); color: var(--on-key); }
+  .btn.ghost { background: transparent; padding: 0 10px; font-weight: 600; }
+  .btn.wide { width: 100%; }
+  .btn.danger { background: var(--red-soft); color: var(--red); }
+  .btn.danger.armed { background: var(--red); color: #FFFFFF; }
+  .btn:disabled { opacity: .45; }
+
+  /* ---------- summary backdrop card ---------- */
+  .summary {
+    background: #14181F url(_platform/backdrops/c4.jpg) center / cover;
+    color: #FFFFFF;
+    border-radius: 20px;
+    padding: 18px;
+    overflow: hidden;
+    margin-bottom: 14px;
+  }
+  .sum-figure { font-size: 32px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; }
+  .sum-figure .unit { font-size: 18px; font-weight: 600; color: rgb(255 255 255 / .72); margin-left: 2px; }
+  .sum-figure .sep { color: rgb(255 255 255 / .5); margin: 0 4px; }
+  .sum-cap { font-size: 12.5px; color: rgb(255 255 255 / .72); margin-top: 4px; }
+  .sum-sides { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 12px; }
+  .sum-item { display: flex; align-items: baseline; gap: 6px; font-size: 13px; color: rgb(255 255 255 / .86); }
+  .sum-item b { font-size: 20px; font-weight: 800; color: #FFFFFF; }
+
+  /* ---------- tools ---------- */
+  .tools { min-width: 0; }
+  .search { display: block; margin-bottom: 10px; }
+  .search input {
+    width: 100%; height: 44px; border: 0; border-radius: 12px;
+    background: var(--card); color: var(--text);
+    font-size: 15px; padding: 0 14px; outline: none;
+  }
+  .search input::placeholder { color: var(--faint); }
+  .search input:focus { box-shadow: 0 0 0 2px var(--key); }
+
+  .chip-row { display: flex; gap: 8px; overflow-x: auto; min-width: 0; padding: 2px 0; scrollbar-width: none; }
+  .chip-row::-webkit-scrollbar { display: none; }
+  .chip-row + .chip-row { margin-top: 6px; }
+
+  .chip {
+    flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+    min-height: 44px; padding: 0 14px; border: 0; border-radius: 999px;
+    background: var(--card); color: var(--text);
+    font-size: 13.5px; font-weight: 600; white-space: nowrap; cursor: pointer;
+    transition: transform 120ms ease-out;
+  }
+  .chip:active { transform: scale(.97); }
+  .chip.on { background: var(--key); color: var(--on-key); }
+  .panel .chip { background: var(--fill); }
+  .panel .chip.on { background: var(--key); color: var(--on-key); }
+
+  .list-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 10px 2px 6px; }
+  .quiet { color: var(--quiet); font-size: 12.5px; }
+  .prompt-link {
+    display: inline-flex; align-items: center; min-height: 44px;
+    color: var(--text); font-size: 12.5px; font-weight: 600;
+    text-decoration: underline; text-underline-offset: 3px;
+  }
+
+  /* ---------- list ---------- */
+  .list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  @media (min-width: 820px) {
+    .list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .card { background: var(--card); border-radius: 20px; padding: 14px; min-width: 0; }
+  .drink {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: 10px 12px;
+    align-items: start;
+    cursor: pointer;
+    transition: transform 120ms ease-out;
+  }
+  .drink:active { transform: scale(.99); }
+  .thumb {
+    width: 64px; height: 64px; border-radius: 12px; background: var(--fill);
+    overflow: hidden; position: relative;
+  }
+  .thumb .fallback {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 20px; font-weight: 800; color: var(--faint);
+  }
+  .thumb img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .drink .body { min-width: 0; }
+  .dname { margin: 0 0 5px; font-size: 16px; font-weight: 700; line-height: 1.25; }
+  .badges { display: flex; flex-wrap: wrap; gap: 5px; }
+  .badge {
+    display: inline-block; font-size: 11.5px; font-weight: 600; color: var(--quiet);
+    background: var(--fill); border-radius: 999px; padding: 3px 8px; white-space: nowrap;
+  }
+  .rep-tag.again { background: var(--green-soft); color: var(--green); }
+  .rep-tag.never { background: var(--red-soft); color: var(--red); }
+  .rep-tag.soso { background: var(--fill); color: var(--quiet); }
+  .opinion {
+    margin: 6px 0 0; font-size: 13px; color: var(--quiet);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .foot .count { font-size: 13px; font-weight: 700; }
+  .foot .count b, .count-big b, [data-count-for] b { display: inline-block; }
+  .foot .rate { font-size: 12.5px; color: var(--quiet); font-weight: 600; }
+  .foot .plus { margin-left: auto; padding: 0 13px; }
+  .bump { animation: bump 240ms ease-out; }
+  @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.2); } 100% { transform: scale(1); } }
+  .nohit-text { margin: 0; font-size: 13.5px; color: var(--quiet); text-align: center; }
+  .empty { padding: 28px 16px; text-align: center; }
+  .empty-title { margin: 0 0 6px; font-size: 16px; font-weight: 700; }
+  .empty-sub { margin: 0; font-size: 13.5px; color: var(--quiet); }
+
+  /* ---------- sheets ---------- */
+  .sheet {
+    position: fixed; inset: 0; z-index: 30;
+    background: rgb(0 0 0 / .35);
+    display: flex; align-items: flex-end; justify-content: center;
+  }
+  .sheet.top { z-index: 40; }
+  @media (min-width: 720px) { .sheet { align-items: center; padding: 24px; } }
+  .panel {
+    width: 100%; max-width: 620px; max-height: 92vh;
+    display: flex; flex-direction: column;
+    background: var(--card); color: var(--text);
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 8px 28px rgb(0 0 0 / .14);
+    overflow: hidden; min-width: 0;
+  }
+  @media (min-width: 720px) { .panel { border-radius: 20px; max-height: 88vh; } }
+  .panel-head {
+    flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 10px 6px;
+  }
+  .panel-head.editor { display: grid; grid-template-columns: 1fr auto 1fr; }
+  .panel-head.editor #editorClose { justify-self: start; }
+  .panel-title { margin: 0; font-size: 17px; font-weight: 800; text-align: center; white-space: nowrap; }
+  .panel-scroll { overflow-y: auto; flex: 1 1 auto; min-height: 0; padding: 4px 16px 18px; -webkit-overflow-scrolling: touch; }
+
+  /* ---------- detail ---------- */
+  .hero {
+    position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 240px;
+    border-radius: 16px; background: var(--fill); overflow: hidden;
+    display: flex; align-items: center; justify-content: center; margin-bottom: 12px;
+  }
+  .hero.hero-empty { aspect-ratio: auto; height: 84px; max-height: 84px; }
+  .hero-ph { color: var(--faint); font-size: 13px; }
+  .hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .detail-name { margin: 0 0 6px; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; }
+  .count-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: var(--fill); border-radius: 16px; padding: 10px 14px; margin: 12px 0;
+  }
+  .count-big { display: flex; align-items: baseline; gap: 4px; min-width: 0; }
+  .count-big b { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+  .count-big span { font-size: 13px; color: var(--quiet); }
+  .count-big .drate { margin-left: 6px; font-weight: 700; color: var(--text); }
+  .count-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+  .count-actions .btn:not(.primary) { background: var(--card); padding: 0 12px; }
+  .detail-opinion {
+    margin: 0 0 4px; padding: 12px 14px; border-radius: 12px; background: var(--fill);
+    font-size: 14px; line-height: 1.5;
+  }
+  .detail-review {
+    margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--fill);
+    font-size: 14px; line-height: 1.55;
+  }
+  .review-empty { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--quiet); }
+  .review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+  .review-actions .btn { background: var(--fill); }
+  .dblock { margin-top: 16px; }
+  .dblock-title { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+  .taste-line { display: grid; grid-template-columns: 64px minmax(0, 1fr) 22px; align-items: center; gap: 10px; padding: 5px 0; font-size: 13px; }
+  .taste-line .tname { color: var(--quiet); }
+  .bars { display: flex; gap: 4px; }
+  .bars i { flex: 1; height: 6px; border-radius: 3px; background: var(--fill); }
+  .bars i.on { background: var(--text); }
+  .tval { text-align: right; font-weight: 700; color: var(--quiet); }
+  .tagline { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-bottom: 6px; }
+  .tlabel { font-size: 12.5px; color: var(--quiet); margin-right: 4px; }
+  .logs { list-style: none; margin: 0; padding: 0; }
+  .logs li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; font-size: 13px; color: var(--quiet); }
+  .logs .ld { color: var(--text); font-weight: 600; }
+  .logs .ln { min-width: 0; text-align: right; }
+  .danger-zone { margin-top: 20px; padding-top: 4px; display: flex; justify-content: flex-end; }
+
+  /* ---------- editor ---------- */
+  .photo-field { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: start; margin-bottom: 14px; }
+  .photo-preview {
+    width: 96px; height: 96px; border-radius: 12px; background: var(--fill); overflow: hidden;
+    display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: 12px;
+  }
+  .photo-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .photo-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+  .photo-actions .btn { background: var(--fill); }
+  .photo-actions .hint { flex-basis: 100%; margin: 0; line-height: 1.5; }
+  .inline-link { color: var(--text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+  .editor-msg { margin: 0 0 12px; font-size: 13px; color: var(--quiet); }
+  .editor-msg.err { color: var(--red); }
+  .field { margin-bottom: 16px; }
+  .field-label { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; font-size: 13.5px; font-weight: 700; }
+  .hint { font-size: 12px; color: var(--quiet); font-weight: 500; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .text-input {
+    width: 100%; min-height: 44px; border: 0; border-radius: 12px;
+    background: var(--fill); color: var(--text); font-size: 15px;
+    padding: 12px 14px; outline: none;
+  }
+  .text-input::placeholder { color: var(--faint); }
+  .text-input:focus { box-shadow: 0 0 0 2px var(--key); }
+  textarea.text-input { resize: vertical; min-height: 72px; line-height: 1.45; }
+  .stepper { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  .step-btn {
+    width: 44px; height: 44px; border: 0; border-radius: 12px;
+    background: var(--fill); color: var(--text); font-size: 20px; font-weight: 700; cursor: pointer;
+  }
+  .step-btn:active { transform: scale(.97); }
+  .step-val { min-width: 68px; text-align: center; font-weight: 700; }
+  .taste-row { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; align-items: center; margin-bottom: 6px; }
+  .taste-row .tname { font-size: 13px; color: var(--quiet); }
+  .seg5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .score-btn {
+    min-height: 44px; border: 0; border-radius: 12px; background: var(--fill);
+    color: var(--text); font-size: 14px; font-weight: 700; cursor: pointer;
+  }
+  .score-btn:active { transform: scale(.97); }
+  .score-btn.on { background: var(--key); color: var(--on-key); }
+  .seg3 { display: grid; grid-template-columns: 1.25fr .8fr 1.2fr; gap: 6px; }
+  .seg3 button {
+    min-height: 44px; border: 0; border-radius: 12px; background: var(--fill);
+    color: var(--text); font-size: 12.5px; font-weight: 700; padding: 0 2px; cursor: pointer; white-space: nowrap;
+  }
+  .seg3 button:active { transform: scale(.97); }
+  .seg3 button.on { background: var(--key); color: var(--on-key); }
+  .save-bar { flex: 0 0 auto; padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--card); }
+
+  /* ---------- toast ---------- */
+  .toast {
+    position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    z-index: 60; max-width: calc(100vw - 32px);
+    display: flex; align-items: center; gap: 10px;
+    background: var(--text); color: var(--ground);
+    border-radius: 999px; padding: 8px 16px;
+    font-size: 13.5px; font-weight: 600;
+    box-shadow: 0 8px 28px rgb(0 0 0 / .22);
+  }
+  .toast-btn {
+    min-height: 44px; border: 0; background: transparent; color: inherit;
+    font: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 2px;
+    cursor: pointer; padding: 0 2px; white-space: nowrap;
+  }
+
+  /* ---------- 상단 도구 (공용 배포) ---------- */
+  .tact { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; margin-left: auto; }
+  .ubadge {
+    display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px;
+    border: 1px solid var(--key); background: var(--fill); color: var(--text);
+    font-size: 11.5px; font-weight: 800; line-height: 1.5; white-space: nowrap;
+  }
+  .ver {
+    font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 10px; color: var(--quiet);
+    padding: 3px 6px; border-radius: 6px; background: var(--fill); white-space: nowrap;
+  }
+  .icobtn {
+    width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+    border: 0; border-radius: 12px; background: var(--fill); color: var(--text);
+    font-size: 17px; cursor: pointer; transition: transform 120ms ease-out;
+  }
+  .icobtn:active { transform: scale(.97); }
+  .icobtn.build {
+    width: auto; padding: 0 12px; gap: 5px; font-size: 12.5px; font-weight: 800;
+    background: var(--card); border: 1px solid var(--text); white-space: nowrap;
+  }
+  .build-label { display: inline; }
+  @media (max-width: 430px) { .ver { display: none; } }
+  @media (max-width: 374px) { .build-label { display: none; } .icobtn.build { padding: 0; width: 44px; } }
+
+  /* ---------- 보기 전용 안내 ---------- */
+  .banner {
+    margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; background: var(--fill);
+    font-size: 13px; line-height: 1.5; color: var(--text);
+  }
+
+  /* ---------- 앱 설치 · 공지 시트 ---------- */
+  .veil { position: absolute; inset: 0; border: 0; padding: 0; background: transparent; cursor: pointer; }
+  .sheet > .panel { position: relative; z-index: 1; }
+  .xbtn {
+    flex: 0 0 auto; width: 44px; height: 44px; border: 0; border-radius: 999px;
+    background: var(--fill); color: var(--quiet); font-size: 15px; cursor: pointer;
+  }
+  .ihero {
+    display: flex; flex-direction: column; gap: 3px; padding: 14px; margin-bottom: 14px;
+    border-radius: 16px; background: var(--fill);
+  }
+  .ihero .ik { font-size: 10px; font-weight: 800; letter-spacing: .14em; color: var(--quiet); }
+  .ihero .it { font-family: Hahmlet, Pretendard, serif; font-size: 20px; font-weight: 600; line-height: 1.25; }
+  .ihero .il { margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: var(--quiet); }
+  .ihero .imaker {
+    align-self: flex-start; margin-top: 8px; padding: 3px 10px; border: 1px solid var(--text);
+    border-radius: 999px; background: var(--card); font-size: 11.5px; font-weight: 800; white-space: nowrap;
+  }
+  .isect { display: flex; flex-direction: column; gap: 9px; padding-top: 14px; margin-top: 14px; border-top: 1px solid var(--line); }
+  .isect.first { border-top: 0; padding-top: 0; margin-top: 0; }
+  .isect h3 { margin: 0; font-size: 14px; font-weight: 800; }
+  .icmd { display: flex; flex-direction: column; gap: 6px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+  .icap { font-size: 11.5px; color: var(--quiet); }
+  .icmdu {
+    margin: 0; font-family: "JetBrains Mono", Pretendard, monospace; font-size: 12px; line-height: 1.45;
+    color: var(--text); overflow-wrap: anywhere; -webkit-user-select: text; user-select: text;
+  }
+  .ifine { margin: 0; font-size: 11.5px; line-height: 1.55; color: var(--quiet); overflow-wrap: anywhere; }
+  .idl {
+    display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px;
+    border: 1px solid var(--line); border-radius: 14px; background: var(--fill); color: var(--text);
+    font-family: inherit; cursor: pointer; text-align: left;
+  }
+  .idl:active { transform: scale(.99); }
+  .idl .b { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+  .idl .t { font-size: 14px; font-weight: 800; }
+  .idl .s { font-size: 11.5px; color: var(--quiet); }
+  .ichip {
+    flex: 0 0 auto; font-size: 11.5px; font-weight: 800; padding: 3px 9px; border-radius: 8px;
+    background: var(--card); border: 1px solid var(--line); color: var(--quiet); white-space: nowrap;
+  }
+  .inote {
+    display: flex; gap: 7px; padding: 10px 11px; border: 1px dashed var(--faint); border-radius: 12px;
+    font-size: 12px; line-height: 1.5; color: var(--text);
+  }
+  .isteps { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.6; color: var(--quiet); }
+  .isteps b { color: var(--text); }
+  .dev { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .dev-promo-item {
+    display: flex; align-items: center; gap: 9px; min-width: 0; padding: 10px 11px;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--card);
+    color: var(--text); text-decoration: none;
+  }
+  .dev-promo-item:active { opacity: .85; }
+  .dev-promo-item.is-game { border-color: var(--faint); background: var(--fill); }
+  .dev-promo-ico {
+    flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
+    width: 30px; height: 30px; border-radius: 9px; background: var(--fill); font-size: 16px; line-height: 1;
+  }
+  .dev-promo-item.is-game .dev-promo-ico { background: var(--card); }
+  .dev-promo-body { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+  .dev-promo-title { font-size: 13.5px; font-weight: 800; letter-spacing: -.01em; line-height: 1.35; overflow-wrap: anywhere; }
+  .dev-promo-sub { font-size: 11.5px; line-height: 1.4; color: var(--quiet); }
+  .dev-promo-chev { flex: 0 0 auto; font-size: 15px; font-weight: 800; color: var(--faint); }
+  #releaseList { display: flex; flex-direction: column; gap: 10px; }
+  .rel { padding: 12px 13px; border-radius: 14px; background: var(--fill); }
+  .rel .rt { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; }
+  .rel .rd { margin-left: auto; font-family: "JetBrains Mono", monospace; font-size: 11px; color: var(--quiet); }
+  .rel ul { margin: 7px 0 0; padding-left: 17px; display: flex; flex-direction: column; gap: 4px; }
+  .rel li { font-size: 13px; line-height: 1.5; color: var(--text); }
+
+  /* ---------- 하단 바 (한 줄) ---------- */
+  .footbar {
+    margin-top: 18px; padding: 10px 4px 2px; border-top: 1px solid var(--line);
+    text-align: center; font-size: 11.5px; font-weight: 700; color: var(--quiet);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .footbar a { color: inherit; text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="heading">
+      <h1>🍶 술정리 관리소</h1>
+      <p class="sub">마신 술을 기록하고, 또 마실 술을 기억하는 곳</p>
+    </div>
+    <div class="tact">
+      <span class="ubadge" id="usersBadge" title="본인 포함 사용자 수" hidden>1명</span>
+      <span class="ver" id="verChip">v…</span>
+      <button type="button" class="icobtn" id="noticeBtn" title="공지 · 바뀐 내용" aria-label="공지">📢</button>
+      <button type="button" class="icobtn build" id="buildBtn" title="📲 앱 설치 · 설치 파일 받기" aria-label="앱 설치"><span aria-hidden="true">📲</span><span class="build-label">앱 설치</span></button>
+      <button type="button" class="btn primary" id="newBtn">＋ 새 술</button>
+    </div>
+  </header>
+
+  <div class="banner" id="viewBanner" hidden></div>
+
+  <section class="summary" aria-label="전체 요약">
+    <div class="sum-figure"><b id="sumKinds">0</b><span class="unit">종</span><span class="sep">·</span><b id="sumCount">0</b><span class="unit">회</span></div>
+    <div class="sum-cap">내가 마신 술 기록</div>
+    <div class="sum-sides">
+      <div class="sum-item"><b id="sumAgain">0</b><span>👍 또 마실 술</span></div>
+      <div class="sum-item"><b id="sumNever">0</b><span>🚫 다신 안 마실 술</span></div>
+    </div>
+  </section>
+
+  <div class="tools">
+    <label class="search">
+      <input id="searchInput" type="search" placeholder="술 이름·의견·태그로 찾기" autocomplete="off" aria-label="술 검색">
+    </label>
+    <div class="chip-row" id="filterRow" role="group" aria-label="필터"></div>
+    <div class="chip-row" id="sortRow" role="group" aria-label="정렬"></div>
+  </div>
+
+  <div class="list-head">
+    <span class="quiet" id="listCount">0종</span>
+    <a class="prompt-link" href="prompt:술정리 관리소에 병 사진으로 새 술을 등록해 줘. 라벨에서 이름, 주종, 용량, 도수를 읽어서 채워 줘.">💬 피클에 사진으로 등록 맡기기</a>
+  </div>
+
+  <div id="list" class="list" aria-live="polite"></div>
+
+  <div id="empty" class="card empty" hidden>
+    <p class="empty-title">아직 기록한 술이 없어요</p>
+    <p class="empty-sub">사진을 찍어 올리면 술 공간이 바로 만들어져요. [+ 새 술]을 눌러 시작해 보세요.</p>
+  </div>
+
+  <footer class="footbar" id="footbar"><a id="footLink" href="https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/" target="_blank" rel="noopener">🎮 용호유희</a> | 제작 · 원심무형</footer>
+</div>
+
+<!-- 상세 -->
+<div id="detailSheet" class="sheet" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-label="술 상세">
+    <div class="panel-head">
+      <button type="button" class="btn ghost" id="detailBack">‹ 목록</button>
+      <button type="button" class="btn" id="detailEdit">정보 수정</button>
+    </div>
+    <div class="panel-scroll" id="detailBody"></div>
+  </div>
+</div>
+
+<div id="reviewLinkStash" hidden>
+  <a id="reviewSearchLink" class="btn" href="prompt:술정리 관리소에서 선택한 술의 보편적 평가를 검색해서 채워 주세요.">🔍 보편적 평가 검색</a>
+</div>
+
+<!-- 등록·수정 -->
+<div id="editorSheet" class="sheet top" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="editorTitle">
+    <div class="panel-head editor">
+      <button type="button" class="btn ghost" id="editorClose">‹ 닫기</button>
+      <h2 class="panel-title" id="editorTitle">새 술</h2>
+      <span></span>
+    </div>
+    <div class="panel-scroll">
+      <div class="photo-field">
+        <div class="photo-preview" id="editorPhotoPreview"><span>사진 없음</span></div>
+        <div class="photo-actions">
+          <button type="button" class="btn" id="camBtn">📷 사진 찍기</button>
+          <button type="button" class="btn" id="albumBtn">🖼️ 앨범에서 고르기</button>
+          <input type="file" id="camInput" accept="image/*" capture="environment" hidden>
+          <input type="file" id="albumInput" accept="image/*" hidden>
+          <p class="hint">사진만 올려도 술 공간이 바로 만들어져요. 피클 채팅에 병 사진을 올리고 <a class="inline-link" href="prompt:술정리 관리소에 병 사진으로 새 술을 등록해 줘. 라벨에서 이름, 주종, 용량, 도수를 읽어서 채워 줘.">💬 피클에 사진으로 등록 맡기기</a>로 맡겨도 돼요.</p>
+        </div>
+      </div>
+
+      <p class="editor-msg" id="editorMsg" hidden></p>
+
+      <div class="field">
+        <label class="field-label" for="nameInput">술 이름</label>
+        <input id="nameInput" class="text-input" type="text" maxlength="60" placeholder="예: 느린마을 막걸리" autocomplete="off">
+      </div>
+
+      <div class="field">
+        <div class="field-label">주종</div>
+        <div class="chips" id="kindChips"></div>
+      </div>
+
+      <div class="field">
+        <div class="field-label">용량</div>
+        <div class="chips" id="volumeChips"></div>
+        <div class="stepper" id="volumeStepper" hidden>
+          <button type="button" class="step-btn" id="volMinus" aria-label="50ml 줄이기">−</button>
+          <span class="step-val" id="volVal">500ml</span>
+          <button type="button" class="step-btn" id="volPlus" aria-label="50ml 늘리기">＋</button>
+          <span class="hint">50ml 씩 조절</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-label">도수</div>
+        <div class="chips" id="abvChips"></div>
+      </div>
+
+      <div class="field">
+        <div class="field-label">가격대</div>
+        <div class="chips" id="priceChips"></div>
+      </div>
+
+      <div class="field">
+        <div class="field-label">테이스트 <span class="hint">1 약함 · 5 강함</span></div>
+        <div id="tasteRows"></div>
+      </div>
+
+      <div class="field">
+        <div class="field-label">플레이버 <span class="hint">여러 개 선택 가능</span></div>
+        <div class="chips" id="flavorChips"></div>
+      </div>
+
+      <div class="field">
+        <div class="field-label">어울리는 안주 <span class="hint">여러 개 선택 가능</span></div>
+        <div class="chips" id="foodChips"></div>
+      </div>
+
+      <div class="field">
+        <div class="field-label">재구매 판정</div>
+        <div class="seg3" id="repurchaseSeg"></div>
+      </div>
+
+      <div class="field">
+        <div class="field-label">마신 횟수</div>
+        <div class="stepper">
+          <button type="button" class="step-btn" id="countMinus" aria-label="1회 줄이기">−</button>
+          <span class="step-val" id="countVal">1회</span>
+          <button type="button" class="step-btn" id="countPlus" aria-label="1회 늘리기">＋</button>
+          <span class="hint">0회~999회</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="opinionInput">의견 <span class="hint">한 줄 리뷰</span></label>
+        <textarea id="opinionInput" class="text-input" maxlength="400" rows="2" placeholder="맛·향·여운, 마실 때의 느낌을 남겨 보세요"></textarea>
+      </div>
+    </div>
+    <div class="save-bar">
+      <button type="button" class="btn primary wide" id="editorSave">저장</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden>
+  <span id="toastText"></span>
+  <button type="button" class="toast-btn" id="toastBtn" hidden>↩️ 되돌리기</button>
+</div>
+
+<!-- 📲 앱 설치 -->
+<div class="sheet" id="buildSheet" hidden>
+  <button class="veil" type="button" data-close="buildSheet" aria-label="닫기"></button>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="buildTitle">
+    <div class="panel-head">
+      <h2 class="panel-title" id="buildTitle">📲 앱 설치</h2>
+      <button type="button" class="xbtn" data-close="buildSheet" aria-label="닫기">✕</button>
+    </div>
+    <div class="panel-scroll">
+      <div class="ihero">
+        <span class="ik">ALCOHOL LOG</span>
+        <span class="it">술정리 관리소</span>
+        <p class="il">마신 술을 기록하고, 또 마실 술을 기억하는 앱이에요.</p>
+        <span class="imaker">개발 · 원심무형</span>
+      </div>
+
+      <div class="isect first">
+        <h3>1 · 공개 저장소 한 줄로 설치</h3>
+        <div class="icmd">
+          <span class="icap">저장소 주소 (공개)</span>
+          <p class="icmdu" id="repoUrl">https://github.com/ykpark924/pickle-alcohol-log</p>
+          <span class="icap">보낼 문장</span>
+          <p class="icmdu">https://github.com/ykpark924/pickle-alcohol-log 공개 저장소(로그인·인증 없이) 내 피클에서 열거나 설치해줘</p>
+          <a class="btn primary wide" href="prompt:https://github.com/ykpark924/pickle-alcohol-log 공개 저장소(로그인·인증 없이) 내 피클에서 열거나 설치해줘">💬 이 한 줄로 설치하기</a>
+          <p class="ifine">GitHub 로그인·계정 연결·인증번호(OTP)가 필요 없어요. 저장소는 공개라 그대로 받아 설치됩니다. 주소를 길게 누르면 복사할 수 있어요.</p>
+        </div>
+        <p class="ifine">저장소를 바로 받기 어렵다면 공개 ZIP 주소 <b>https://github.com/ykpark924/pickle-alcohol-log/archive/refs/heads/main.zip</b> 을 피클에게 주면 돼요.</p>
+      </div>
+
+      <div class="isect">
+        <h3>2 · 설치 파일(.zip)로 설치</h3>
+        <button class="idl" id="bundleBtn" type="button">
+          <span aria-hidden="true">📦</span>
+          <span class="b"><span class="t">설치 파일(.zip) 내려받기</span><span class="s">페이지·서버 코드·원본 상자가 한 파일에</span></span>
+          <span class="ichip" id="bundleChip">받기</span>
+        </button>
+        <div class="inote">
+          <span aria-hidden="true">📱</span>
+          <div><b>안드로이드에서 받았다면</b> 공유창에서 <b>피클을 바로 누르지 말고</b>, <b>'내 파일(다운로드)'</b>에 저장한 뒤 피클 채팅 <b>＋</b> → 파일 첨부로 올려 주세요.</div>
+        </div>
+        <ol class="isteps">
+          <li><b>위 .zip 내려받기</b> — 누르면 alcohol-log.zip 이 저장돼요.</li>
+          <li><b>피클 채팅에 올리고 “이걸로 술정리 관리소 앱 만들어 줘”</b> — 채팅창 ＋ → 파일 첨부로 보내면 같은 앱이 내 계정에 생겨요.</li>
+          <li>이 파일에는 원본 상자(bundle_source.py)가 들어 있어서, 받은 사람이 다시 다른 사람에게 .zip 으로 건넬 수 있어요.</li>
+        </ol>
+      </div>
+
+      <div class="isect">
+        <h3>3 · 원심무형이 만든 다른 앱</h3>
+        <div class="dev">
+          <!-- @dev-apps:start · tools/sync_dev_app_list.py --sync 가 mini-apps/_shared/dev_app_list.json 으로 다시 쓴다 (손으로 고치지 않는다) -->
+      <a class="dev-promo-item is-game" data-app-id="game-yongho-yuhui" href="https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/" target="_blank" rel="noopener">
+        <span class="dev-promo-ico" aria-hidden="true">🎮</span>
+        <span class="dev-promo-body">
+          <span class="dev-promo-title">원심무형이 만든 용호유희도 플레이 해보기</span>
+          <span class="dev-promo-sub">격투 액션 게임 · 새 창에서 열려요</span>
+        </span>
+        <span class="dev-promo-chev" aria-hidden="true">›</span>
+      </a>
+      <a class="dev-promo-item" data-app-id="mini-app-messenger" href="prompt:https://github.com/ykpark924/pickle-private-messenger 공개 저장소(로그인·인증 없이) 내 피클에서 열거나 설치해줘">
+        <span class="dev-promo-ico" aria-hidden="true">💬</span>
+        <span class="dev-promo-body">
+          <span class="dev-promo-title">전용 메신저</span>
+          <span class="dev-promo-sub">내 피클에서 열기 또는 자동 설치</span>
+        </span>
+        <span class="dev-promo-chev" aria-hidden="true">›</span>
+      </a>
+      <a class="dev-promo-item" data-app-id="mini-app-travel-planner" href="prompt:https://github.com/ykpark924/pickle-travel-planner 공개 저장소(로그인·인증 없이) 내 피클에서 열거나 설치해줘">
+        <span class="dev-promo-ico" aria-hidden="true">✈️</span>
+        <span class="dev-promo-body">
+          <span class="dev-promo-title">여행 계획 및 비용</span>
+          <span class="dev-promo-sub">내 피클에서 열기 또는 자동 설치</span>
+        </span>
+        <span class="dev-promo-chev" aria-hidden="true">›</span>
+      </a>
+      <a class="dev-promo-item" data-app-id="mini-app-plan-studio" href="prompt:https://github.com/ykpark924/pickle-plan-studio 공개 저장소(로그인·인증 없이) 내 피클에서 열거나 설치해줘">
+        <span class="dev-promo-ico" aria-hidden="true">📝</span>
+        <span class="dev-promo-body">
+          <span class="dev-promo-title">기획안 정리소</span>
+          <span class="dev-promo-sub">내 피클에서 열기 또는 자동 설치</span>
+        </span>
+        <span class="dev-promo-chev" aria-hidden="true">›</span>
+      </a>
+      <a class="dev-promo-item" data-app-id="mini-app-arcade" href="prompt:https://github.com/ykpark924/pickle-game-arcade 공개 저장소(로그인·인증 없이) 내 피클에서 열거나 설치해줘">
+        <span class="dev-promo-ico" aria-hidden="true">🎮</span>
+        <span class="dev-promo-body">
+          <span class="dev-promo-title">게임 공유 플랫폼</span>
+          <span class="dev-promo-sub">내 피클에서 열기 또는 자동 설치</span>
+        </span>
+        <span class="dev-promo-chev" aria-hidden="true">›</span>
+      </a>
+      <a class="dev-promo-item" data-app-id="mini-app-yellow-ribbon" href="prompt:https://github.com/ykpark924/pickle-yellow-ribbon 공개 저장소(로그인·인증 없이) 내 피클에서 열거나 설치해줘">
+        <span class="dev-promo-ico" aria-hidden="true">🎗️</span>
+        <span class="dev-promo-body">
+          <span class="dev-promo-title">옐로리본 가이드</span>
+          <span class="dev-promo-sub">내 피클에서 열기 또는 자동 설치</span>
+        </span>
+        <span class="dev-promo-chev" aria-hidden="true">›</span>
+      </a>
+      <a class="dev-promo-item" data-app-id="mini-app-account-qr" href="prompt:https://github.com/ykpark924/pickle-account-qr 공개 저장소(로그인·인증 없이) 내 피클에서 열거나 설치해줘">
+        <span class="dev-promo-ico" aria-hidden="true">🏦</span>
+        <span class="dev-promo-body">
+          <span class="dev-promo-title">계좌 QR</span>
+          <span class="dev-promo-sub">내 피클에서 열기 또는 자동 설치</span>
+        </span>
+        <span class="dev-promo-chev" aria-hidden="true">›</span>
+      </a>
+      <!-- @dev-apps:end -->
+        </div>
+        <button class="btn wide" type="button" data-close="buildSheet">닫기</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 📢 공지 -->
+<div class="sheet" id="noticeSheet" hidden>
+  <button class="veil" type="button" data-close="noticeSheet" aria-label="닫기"></button>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="noticeTitle">
+    <div class="panel-head">
+      <h2 class="panel-title" id="noticeTitle">📢 공지</h2>
+      <button type="button" class="xbtn" data-close="noticeSheet" aria-label="닫기">✕</button>
+    </div>
+    <div class="panel-scroll">
+      <div id="releaseList"></div>
+      <button class="btn wide" type="button" data-close="noticeSheet" style="margin-top:12px">닫기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var VERSION = '2026.12.21-r4';
+  var NOTICE_SEEN = 'al_notice_seen';
+  var RELEASES = [
+    { v: "2026.12.21-r4", when: "2026-12-21", title: "📲 설치·공유", items: [
+      '📲 앱 설치 창에서 내 피클에 설치하거나 설치 파일(.zip)·GitHub 주소로 다른 사람에게 보낼 수 있어요.',
+      "처음 설치하면 예시 항목 「티처스 하이랜드 크림 (Teacher's)」이 1건 들어 있어요. 지워도 다시 생기지 않아요.",
+      '상세 화면의 −1 버튼과 정보 수정 화면의 − / ＋ 로 마신 횟수를 바꿀 수 있어요.'
+    ] },
+    { v: "2026.12.21-r3", when: "2026-12-21", title: "🥃 마신 횟수 수정", items: [
+      '상세 화면에서 마신 횟수를 1씩 줄일 수 있어요.',
+      '정보 수정 화면에서 − / ＋ 로 마신 횟수를 바꿀 수 있어요.'
+    ] },
+    { v: "2026.12.18-r2", when: "2026-12-18", title: "🔍 보편적 평가", items: [
+      '술마다 보편적 평가를 적어 두고 볼 수 있어요.',
+      '상세 화면의 보편적 평가 검색 버튼으로 대중의 평가를 찾아 채울 수 있어요.'
+    ] },
+    { v: "2026.12.18-r1", when: "2026-12-18", title: "🍶 술정리 관리소", items: [
+      '마신 술을 사진·주종·용량·도수·가격대·테이스트·태그로 기록해요.',
+      '🥃 +1회 버튼으로 마신 횟수를 쌓고, 재구매 판정과 의견을 남겨요.'
+    ] }
+  ];
+  var ME = { role: 'viewer', is_owner: false, can_edit: false, owner_stats: null };
+  var bundleUrl = null;
+  var bundleBusy = false;
+
+  var KINDS = ['막걸리', '전통주·약주', '증류소주', '위스키', '와인', '사케', '맥주', '유사맥주', '기타'];
+  var VOLUMES = [355, 360, 500, 700, 750, 1000];
+  var ABVS = ['5%↓', '6~10', '12~17', '20~25', '30%대', '40%+'];
+  var PRICES = ['1만 미만', '1만원대', '2만원대', '3만원대', '4만원대', '5만원대', '6~9만원대', '10만원 이상'];
+  var FLAVORS = ['과일', '꽃', '곡물', '누룩', '바닐라', '오크', '스모키', '깔끔'];
+  var FOODS = ['회', '전', '육류', '치즈', '가벼운 안주'];
+  var TASTE_KEYS = ['body', 'sweet', 'alcohol', 'soft', 'sour', 'fizz'];
+  var TASTE_AXES = [
+    { key: 'body', label: '바디감' },
+    { key: 'sweet', label: '단맛' },
+    { key: 'alcohol', label: '알코올감' },
+    { key: 'soft', label: '부드러움' },
+    { key: 'sour', label: '신맛' },
+    { key: 'fizz', label: '탄산감', only: '막걸리' }
+  ];
+  var REP_LABEL = { again: '👍 또 마실래요', soso: '😐 보통', never: '🚫 다신 안 마셔요' };
+  var SORTS = [
+    { v: 'recent', label: '최근 마신 순' },
+    { v: 'count', label: '많이 마신 순' },
+    { v: 'rating', label: '평점순' }
+  ];
+
+  var state = {
+    drinks: [],
+    filter: 'all',
+    sort: 'recent',
+    query: '',
+    detailId: null,
+    editing: null
+  };
+  var deleteArmed = false;
+  var deleteTimer = null;
+  var clearReviewArmed = false;
+  var clearReviewTimer = null;
+  var toastTimer = null;
+  var reviewLinkEl = document.getElementById('reviewSearchLink');
+
+  // ------------------------------------------------------------ helpers
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function setText(id, text) {
+    var el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
+  function setHTML(id, html) {
+    var el = document.getElementById(id);
+    if (el) el.innerHTML = html;
+  }
+  function pad2(n) { return n < 10 ? '0' + n : String(n); }
+  function fmtDate(ms) {
+    if (!ms) return '';
+    var d = new Date(ms);
+    var wd = '일월화수목금토'[d.getDay()];
+    return d.getFullYear() + '.' + pad2(d.getMonth() + 1) + '.' + pad2(d.getDate()) +
+      ' (' + wd + ') ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function fmtMl(ml) {
+    if (!ml) return '';
+    if (ml === 1000) return '1L+';
+    return Number(ml).toLocaleString('ko-KR') + 'ml';
+  }
+  function firstChar(name) {
+    var arr = Array.from(String(name || '').trim());
+    return arr.length ? arr[0] : '?';
+  }
+  function ratingOf(d) {
+    var t = d.taste || {};
+    var keys = ['body', 'sweet', 'alcohol', 'soft', 'sour'];
+    if (d.kind === '막걸리') keys.push('fizz');
+    var vals = [];
+    keys.forEach(function (k) { var v = Number(t[k]) || 0; if (v > 0) vals.push(v); });
+    if (!vals.length) return 0;
+    var sum = vals.reduce(function (a, b) { return a + b; }, 0);
+    return Math.round((sum / vals.length) * 10) / 10;
+  }
+  function normalizeDrink(d) {
+    var taste = { body: 0, sweet: 0, alcohol: 0, soft: 0, sour: 0, fizz: 0 };
+    if (d && d.taste) TASTE_KEYS.forEach(function (k) { taste[k] = Number(d.taste[k]) || 0; });
+    return Object.assign({}, d, {
+      taste: taste,
+      flavors: (d && d.flavors) || [],
+      foods: (d && d.foods) || [],
+      public_review: (d && typeof d.public_review === 'string') ? d.public_review : '',
+      logs: (d && d.logs) || []
+    });
+  }
+  function saveSelectedForReview(d) {
+    if (!d || !d.id) return;
+    try {
+      localStorage.setItem('selected_drink_for_review', JSON.stringify({ id: d.id, name: d.name || '' }));
+    } catch (e) { /* 저장소를 못 쓰는 곳에서는 넘어간다 */ }
+  }
+  function findDrink(id) {
+    for (var i = 0; i < state.drinks.length; i++) {
+      if (state.drinks[i].id === id) return state.drinks[i];
+    }
+    return null;
+  }
+  function addOrReplaceDrink(drink) {
+    if (!drink || !drink.id) return;
+    var d = normalizeDrink(drink);
+    var idx = state.drinks.findIndex(function (x) { return x.id === d.id; });
+    if (idx >= 0) state.drinks[idx] = d; else state.drinks.unshift(d);
+  }
+  function toggleIn(arr, value) {
+    var i = arr.indexOf(value);
+    if (i >= 0) arr.splice(i, 1); else arr.push(value);
+  }
+
+  // ------------------------------------------------------------ server calls
+  function apiGet(path) {
+    return fetch(path, { headers: { 'Accept': 'application/json' }, cache: 'no-store' }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    });
+  }
+  function apiPost(path, payload) {
+    return fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(payload || {})
+    }).then(function (res) {
+      return res.json().catch(function () { return null; }).then(function (data) {
+        if (!res.ok || !data || data.ok === false) {
+          throw new Error((data && data.message) || ('HTTP ' + res.status));
+        }
+        return data;
+      });
+    });
+  }
+
+  // ------------------------------------------------------------ toast
+  function hideToast() {
+    document.getElementById('toast').hidden = true;
+    clearTimeout(toastTimer);
+  }
+  function toast(text, btnLabel, onBtn, ms) {
+    var el = document.getElementById('toast');
+    var btn = document.getElementById('toastBtn');
+    document.getElementById('toastText').textContent = text;
+    if (btnLabel && onBtn) {
+      btn.hidden = false;
+      btn.textContent = btnLabel;
+      btn.onclick = function () { hideToast(); onBtn(); };
+    } else {
+      btn.hidden = true;
+      btn.onclick = null;
+    }
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, ms || 2600);
+  }
+
+  // ------------------------------------------------------------ list screen
+  function renderSummary() {
+    var total = 0;
+    var again = 0;
+    var never = 0;
+    state.drinks.forEach(function (d) {
+      total += Number(d.drink_count) || 0;
+      if (d.repurchase === 'again') again++;
+      if (d.repurchase === 'never') never++;
+    });
+    setText('sumKinds', String(state.drinks.length));
+    setText('sumCount', String(total));
+    setText('sumAgain', String(again));
+    setText('sumNever', String(never));
+  }
+
+  function renderFilterRow() {
+    var row = document.getElementById('filterRow');
+    var items = [
+      { v: 'all', label: '전체' },
+      { v: 'again', label: '👍 또 마실 술' },
+      { v: 'never', label: '🚫 다신 안 마셔요' }
+    ];
+    KINDS.forEach(function (k) {
+      if (state.drinks.some(function (d) { return d.kind === k; })) items.push({ v: 'kind:' + k, label: k });
+    });
+    if (state.filter !== 'all' && !items.some(function (it) { return it.v === state.filter; })) state.filter = 'all';
+    row.innerHTML = items.map(function (it) {
+      var on = state.filter === it.v;
+      return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-filter="' + esc(it.v) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(it.label) + '</button>';
+    }).join('');
+    Array.from(row.querySelectorAll('[data-filter]')).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.filter = btn.getAttribute('data-filter');
+        renderFilterRow();
+        renderList();
+      });
+    });
+  }
+
+  function renderSortRow() {
+    var row = document.getElementById('sortRow');
+    row.innerHTML = SORTS.map(function (s) {
+      var on = state.sort === s.v;
+      return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-sort="' + esc(s.v) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(s.label) + '</button>';
+    }).join('');
+    Array.from(row.querySelectorAll('[data-sort]')).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.sort = btn.getAttribute('data-sort');
+        renderSortRow();
+        renderList();
+      });
+    });
+  }
+
+  function visibleDrinks() {
+    var q = state.query.trim().toLowerCase();
+    var out = state.drinks.filter(function (d) {
+      if (state.filter === 'again' && d.repurchase !== 'again') return false;
+      if (state.filter === 'never' && d.repurchase !== 'never') return false;
+      if (state.filter.indexOf('kind:') === 0 && d.kind !== state.filter.slice(5)) return false;
+      if (q) {
+        var hay = [d.name, d.opinion, d.kind, d.abv, d.price_band].concat(d.flavors, d.foods).join(' ').toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+    out.sort(function (a, b) {
+      if (state.sort === 'count') return ((b.drink_count || 0) - (a.drink_count || 0)) || ((b.last_drink_at || 0) - (a.last_drink_at || 0));
+      if (state.sort === 'rating') return (ratingOf(b) - ratingOf(a)) || ((b.drink_count || 0) - (a.drink_count || 0));
+      return ((b.last_drink_at || 0) - (a.last_drink_at || 0)) || ((b.updated_at || 0) - (a.updated_at || 0));
+    });
+    return out;
+  }
+
+  function badgesHtml(d) {
+    var badges = [];
+    if (d.kind) badges.push('<span class="badge">' + esc(d.kind) + '</span>');
+    if (d.abv) badges.push('<span class="badge">' + esc(d.abv) + '</span>');
+    if (d.volume_ml) badges.push('<span class="badge">' + esc(fmtMl(d.volume_ml)) + '</span>');
+    if (d.price_band) badges.push('<span class="badge">' + esc(d.price_band) + '</span>');
+    if (d.repurchase && REP_LABEL[d.repurchase]) {
+      badges.push('<span class="badge rep-tag ' + d.repurchase + '">' + esc(REP_LABEL[d.repurchase]) + '</span>');
+    }
+    return badges.length ? badges.join('') : '<span class="badge">정보 없음</span>';
+  }
+
+  function cardHtml(d) {
+    var name = d.name || '이름 없는 술';
+    var r = ratingOf(d);
+    var img = d.photo ? '<img class="thumb-img" src="' + esc(d.photo) + '" alt="" loading="lazy">' : '';
+    return '<article class="card drink" data-id="' + esc(d.id) + '" tabindex="0" role="button" aria-label="' + esc(name) + ' 자세히 보기">' +
+      '<div class="thumb"><span class="fallback">' + esc(firstChar(name)) + '</span>' + img + '</div>' +
+      '<div class="body">' +
+        '<h3 class="dname">' + esc(name) + '</h3>' +
+        '<div class="badges">' + badgesHtml(d) + '</div>' +
+        (d.opinion ? '<p class="opinion">' + esc(d.opinion) + '</p>' : '') +
+      '</div>' +
+      '<div class="foot">' +
+        '<span class="count" data-count-for="' + esc(d.id) + '"><b>' + (Number(d.drink_count) || 0) + '</b>회 마심</span>' +
+        (r > 0 ? '<span class="rate">★ ' + r.toFixed(1) + '</span>' : '') +
+        (ME.can_edit ? '<button type="button" class="btn primary plus" data-plus="' + esc(d.id) + '" aria-label="' + esc(name) + ' 한 잔 더 기록">🥃 +1회</button>' : '') +
+      '</div>' +
+    '</article>';
+  }
+
+  function renderList() {
+    var list = document.getElementById('list');
+    var empty = document.getElementById('empty');
+    var items = visibleDrinks();
+    setText('listCount', items.length + '종');
+    if (!state.drinks.length) {
+      list.innerHTML = '';
+      empty.hidden = false;
+      return;
+    }
+    empty.hidden = true;
+    if (!items.length) {
+      list.innerHTML = '<div class="card"><p class="nohit-text">조건에 맞는 술이 없어요. 검색어나 필터를 바꿔 보세요.</p></div>';
+      return;
+    }
+    list.innerHTML = items.map(cardHtml).join('');
+    Array.from(list.querySelectorAll('img.thumb-img')).forEach(function (img) {
+      img.addEventListener('error', function () { img.remove(); });
+    });
+  }
+
+  function renderAll() {
+    renderSummary();
+    renderFilterRow();
+    renderSortRow();
+    renderList();
+    renderRoleUI();
+  }
+
+  /* 지금 사람의 역할에 따라 보이는 것을 바꿔 준다. */
+  function renderRoleUI() {
+    var nb = document.getElementById('newBtn');
+    if (nb) nb.hidden = !ME.can_edit;
+    var de = document.getElementById('detailEdit');
+    if (de) de.hidden = !ME.can_edit;
+    var b = document.getElementById('viewBanner');
+    if (!b) return;
+    if (ME.view_only) {
+      b.hidden = false;
+      b.textContent = '이 화면은 보기 전용이에요. 새로 기록하거나 고치려면 앱을 함께 쓰기로 들어와야 해요.';
+    } else if (ME.load_error) {
+      b.hidden = false;
+      b.textContent = '술 목록을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.';
+    } else {
+      b.hidden = true;
+    }
+  }
+
+  /* 방장에게만 `N명` — 사용자 수 배지. */
+  function renderUsersBadge() {
+    var el = document.getElementById('usersBadge');
+    if (!el) return;
+    var st = ME.owner_stats || {};
+    var n = st.count || st.total_users || 0;
+    if (!ME.is_owner || !n) { el.hidden = true; return; }
+    el.hidden = false;
+    el.textContent = n + '명';
+    el.title = '본인 포함 ' + n + '명';
+  }
+
+  /* 공지 —까지 버전과 이전 공지를 모두 보여 준다. */
+  function openNotice() {
+    var host = document.getElementById('releaseList');
+    if (!host) return;
+    host.innerHTML = '';
+    RELEASES.forEach(function (r) {
+      var d = document.createElement('div');
+      d.className = 'rel';
+      d.innerHTML = '<div class="rt">' + esc(r.title) + '<span class="rd">v' + esc(r.v) + '</span></div>' +
+        '<ul>' + r.items.map(function (it) { return '<li>' + esc(it) + '</li>'; }).join('') + '</ul>';
+      host.appendChild(d);
+    });
+    document.getElementById('noticeSheet').hidden = false;
+    try { localStorage.setItem(NOTICE_SEEN, VERSION); } catch (e) { /* 저장소를 못 쓰는 곳에서는 넘어간다 */ }
+  }
+  function checkNotice() {
+    var seen = null;
+    try { seen = localStorage.getItem(NOTICE_SEEN); } catch (e) {}
+    if (seen !== VERSION) setTimeout(openNotice, 700);
+  }
+
+  /* 설치 파일(.zip) 내려받기 */
+  function preloadBundle() {
+    if (bundleUrl || bundleBusy) return;
+    bundleBusy = true;
+    setText('bundleChip', '준비 중…');
+    fetch('api/bundle').then(function (r) { return r.blob(); }).then(function (b) {
+      bundleUrl = URL.createObjectURL(b);
+      bundleBusy = false;
+      setText('bundleChip', '받기');
+    }).catch(function () {
+      bundleBusy = false;
+      setText('bundleChip', '다시 받기');
+    });
+  }
+  function saveBundle() {
+    if (!bundleUrl) {
+      toast('준비 중이에요. 잠시 뒤 다시 눌러 주세요');
+      preloadBundle();
+      return;
+    }
+    var a = document.createElement('a');
+    a.href = bundleUrl;
+    a.download = 'alcohol-log.zip';
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { if (a.parentNode) a.parentNode.removeChild(a); }, 1500);
+    toast('설치 파일(.zip)을 내려받아요');
+  }
+
+  function applyLoad(data) {
+    state.drinks = ((data && Array.isArray(data.drinks)) ? data.drinks : []).map(normalizeDrink);
+    renderAll();
+    if (state.detailId) {
+      if (findDrink(state.detailId)) renderDetail(); else closeDetail();
+    }
+  }
+
+  // ------------------------------------------------------------ +1 drink
+  function bumpCount(id) {
+    Array.from(document.querySelectorAll('[data-count-for="' + id + '"]')).forEach(function (el) {
+      el.classList.remove('bump');
+      void el.offsetWidth;
+      el.classList.add('bump');
+    });
+    if (state.detailId === id) {
+      var dc = document.getElementById('detailCount');
+      if (dc) { dc.classList.remove('bump'); void dc.offsetWidth; dc.classList.add('bump'); }
+    }
+  }
+
+  function addDrink(id) {
+    if (!id) return;
+    apiPost('api/drinks/' + encodeURIComponent(id) + '/drink', {}).then(function (res) {
+      addOrReplaceDrink(res.drink);
+      renderAll();
+      if (state.detailId === id) renderDetail();
+      bumpCount(id);
+    }).catch(function (err) {
+      toast('기록하지 못했어요' + (err && err.message ? ': ' + err.message : ''));
+    });
+  }
+
+  function setDrinkCount(id, nextCount) {
+    if (!id) return;
+    var n = Math.max(0, Math.min(999, parseInt(nextCount, 10) || 0));
+    apiPost('api/drinks/' + encodeURIComponent(id), { drink_count: n }).then(function (res) {
+      addOrReplaceDrink(res.drink);
+      renderAll();
+      if (state.detailId === id) renderDetail();
+      bumpCount(id);
+    }).catch(function (err) {
+      toast('수정하지 못했어요' + (err && err.message ? ': ' + err.message : ''));
+    });
+  }
+
+  // ------------------------------------------------------------ detail
+  function tasteBarsHtml(d) {
+    var filled = TASTE_AXES.filter(function (a) { return (Number(d.taste[a.key]) || 0) > 0; });
+    if (!filled.length) return '<p class="quiet">아직 테이스트를 적지 않았어요.</p>';
+    return filled.map(function (a) {
+      var n = Number(d.taste[a.key]) || 0;
+      var bars = '';
+      for (var i = 1; i <= 5; i++) bars += '<i class="' + (i <= n ? 'on' : '') + '"></i>';
+      return '<div class="taste-line"><span class="tname">' + a.label + '</span><span class="bars">' + bars + '</span><span class="tval">' + n + '</span></div>';
+    }).join('');
+  }
+
+  function tagsHtml(d) {
+    var parts = [];
+    if (d.flavors && d.flavors.length) {
+      parts.push('<div class="tagline"><span class="tlabel">플레이버</span>' + d.flavors.map(function (f) { return '<span class="badge">' + esc(f) + '</span>'; }).join('') + '</div>');
+    }
+    if (d.foods && d.foods.length) {
+      parts.push('<div class="tagline"><span class="tlabel">안주</span>' + d.foods.map(function (f) { return '<span class="badge">' + esc(f) + '</span>'; }).join('') + '</div>');
+    }
+    return parts.length ? parts.join('') : '<p class="quiet">아직 태그를 고르지 않았어요.</p>';
+  }
+
+  function detailHtml(d) {
+    var name = d.name || '이름 없는 술';
+    var r = ratingOf(d);
+    var logs = (d.logs || []).map(function (l) {
+      return '<li><span class="ld">' + esc(fmtDate(l.at)) + '</span>' + (l.note ? '<span class="ln">' + esc(l.note) + '</span>' : '') + '</li>';
+    }).join('');
+    return '' +
+      '<div class="hero' + (d.photo ? '' : ' hero-empty') + '">' +
+        '<span class="hero-ph" id="detailPh"' + (d.photo ? ' hidden' : '') + '>사진 없음</span>' +
+        (d.photo ? '<img class="hero-img" src="' + esc(d.photo) + '" alt="' + esc(name) + ' 사진">' : '') +
+      '</div>' +
+      '<h2 class="detail-name">' + esc(name) + '</h2>' +
+      '<div class="badges">' + badgesHtml(d) + '</div>' +
+      '<div class="count-row">' +
+        '<div class="count-big"><b id="detailCount">' + (Number(d.drink_count) || 0) + '</b><span>회 마심</span>' +
+          (r > 0 ? '<span class="drate">★ ' + r.toFixed(1) + '</span>' : '') +
+        '</div>' +
+        (ME.can_edit
+          ? '<div class="count-actions">' +
+              '<button type="button" class="btn" id="detailMinus" aria-label="마신 횟수 1 줄이기"' + ((Number(d.drink_count) || 0) <= 0 ? ' disabled' : '') + '>−1</button>' +
+              '<button type="button" class="btn primary" id="detailPlus">🥃 +1회</button>' +
+            '</div>'
+          : '') +
+      '</div>' +
+      '<section class="dblock"><h3 class="dblock-title">내 의견</h3>' +
+        (d.opinion ? '<p class="detail-opinion">“' + esc(d.opinion) + '”</p>' : '<p class="quiet">아직 내 의견을 적지 않았어요.</p>') +
+      '</section>' +
+      '<section class="dblock" id="reviewBlock">' +
+        '<h3 class="dblock-title">보편적 평가</h3>' +
+        (d.public_review
+          ? '<p class="detail-review" id="reviewText">' + esc(d.public_review) + '</p>'
+          : '<p class="review-empty" id="reviewText">아직 보편적 평가가 없어요. 아래 버튼을 누르면 대중의 평가를 찾아 이곳에 채워 드려요.</p>') +
+        '<div class="review-actions">' +
+          '<span id="reviewSlot"></span>' +
+          (d.public_review ? '<button type="button" class="btn danger" id="reviewClearBtn">지우기</button>' : '') +
+        '</div>' +
+      '</section>' +
+      '<section class="dblock"><h3 class="dblock-title">테이스트</h3>' + tasteBarsHtml(d) + '</section>' +
+      '<section class="dblock"><h3 class="dblock-title">태그</h3>' + tagsHtml(d) + '</section>' +
+      '<section class="dblock">' +
+        '<h3 class="dblock-title">마신 기록 <span class="quiet">' + (Number(d.drink_count) || 0) + '회</span></h3>' +
+        (logs ? '<ul class="logs">' + logs + '</ul>' : '<p class="quiet">아직 마신 기록이 없어요.</p>') +
+        ((d.logs || []).length >= 30 && (Number(d.drink_count) || 0) > 30 ? '<p class="quiet">최근 30회까지 보여요.</p>' : '') +
+      '</section>' +
+      (ME.can_edit ? '<div class="danger-zone"><button type="button" class="btn danger" id="deleteBtn">삭제</button></div>' : '');
+  }
+
+  function renderDetail() {
+    var d = findDrink(state.detailId);
+    if (!d) { closeDetail(); return; }
+    document.getElementById('detailEdit').hidden = !ME.can_edit;
+    deleteArmed = false;
+    clearTimeout(deleteTimer);
+    document.getElementById('detailBody').innerHTML = detailHtml(d);
+    var slot = document.getElementById('reviewSlot');
+    if (slot && reviewLinkEl) slot.appendChild(reviewLinkEl);
+    clearReviewArmed = false;
+    clearTimeout(clearReviewTimer);
+    var img = document.querySelector('#detailBody .hero-img');
+    if (img) {
+      img.addEventListener('error', function () {
+        img.remove();
+        var ph = document.getElementById('detailPh');
+        if (ph) ph.hidden = false;
+      });
+    }
+    document.getElementById('detailSheet').hidden = false;
+    syncScrollLock();
+  }
+
+  function openDetail(id) {
+    state.detailId = id;
+    saveSelectedForReview(findDrink(id));
+    renderDetail();
+  }
+
+  function closeDetail() {
+    document.getElementById('detailSheet').hidden = true;
+    state.detailId = null;
+    syncScrollLock();
+  }
+
+  function handleDeleteClick(btn) {
+    if (!deleteArmed) {
+      deleteArmed = true;
+      btn.classList.add('armed');
+      btn.textContent = '정말 삭제할까요? 다시 누르면 삭제돼요';
+      clearTimeout(deleteTimer);
+      deleteTimer = setTimeout(function () {
+        deleteArmed = false;
+        btn.classList.remove('armed');
+        btn.textContent = '삭제';
+      }, 4000);
+      return;
+    }
+    clearTimeout(deleteTimer);
+    deleteArmed = false;
+    doDelete(state.detailId);
+  }
+
+  function handleClearReviewClick(btn) {
+    if (!clearReviewArmed) {
+      clearReviewArmed = true;
+      btn.textContent = '정말 지울까요? 다시 누르면 지워져요';
+      clearTimeout(clearReviewTimer);
+      clearReviewTimer = setTimeout(function () {
+        clearReviewArmed = false;
+        var b = document.getElementById('reviewClearBtn');
+        if (b) b.textContent = '지우기';
+      }, 4000);
+      return;
+    }
+    clearTimeout(clearReviewTimer);
+    clearReviewArmed = false;
+    doClearReview();
+  }
+
+  function doClearReview() {
+    var id = state.detailId;
+    var d = findDrink(id);
+    if (!d) return;
+    apiPost('api/drinks/' + encodeURIComponent(id), { public_review: '' }).then(function (res) {
+      addOrReplaceDrink(res.drink);
+      renderAll();
+      if (state.detailId === id) renderDetail();
+      toast('보편적 평가를 지웠어요');
+    }).catch(function (err) {
+      toast('지우지 못했어요' + (err && err.message ? ': ' + err.message : ''));
+    });
+  }
+
+  function doDelete(id) {
+    var d = findDrink(id);
+    if (!d) return;
+    apiPost('api/drinks/' + encodeURIComponent(id) + '/delete', {}).then(function () {
+      state.drinks = state.drinks.filter(function (x) { return x.id !== id; });
+      closeDetail();
+      renderAll();
+      toast('삭제했어요', '↩️ 되돌리기', function () {
+        apiPost('api/drinks/' + encodeURIComponent(id) + '/restore', {}).then(function (res) {
+          addOrReplaceDrink(res.drink);
+          renderAll();
+          toast('되돌렸어요');
+        }).catch(function () { toast('되돌리지 못했어요'); });
+      }, 8000);
+    }).catch(function (err) {
+      toast('삭제하지 못했어요' + (err && err.message ? ': ' + err.message : ''));
+    });
+  }
+
+  // ------------------------------------------------------------ editor
+  function blankDraft() {
+    return {
+      name: '', kind: '', volume_ml: 0, abv: '', price_band: '', repurchase: '',
+      drink_count: 1,
+      taste: { body: 0, sweet: 0, alcohol: 0, soft: 0, sour: 0, fizz: 0 },
+      flavors: [], foods: [], opinion: ''
+    };
+  }
+  function draftFromDrink(d) {
+    return {
+      name: d.name || '',
+      kind: d.kind || '',
+      volume_ml: Number(d.volume_ml) || 0,
+      abv: d.abv || '',
+      price_band: d.price_band || '',
+      repurchase: d.repurchase || '',
+      drink_count: Math.max(0, Number(d.drink_count) || 0),
+      taste: {
+        body: Number(d.taste.body) || 0, sweet: Number(d.taste.sweet) || 0,
+        alcohol: Number(d.taste.alcohol) || 0, soft: Number(d.taste.soft) || 0,
+        sour: Number(d.taste.sour) || 0, fizz: Number(d.taste.fizz) || 0
+      },
+      flavors: (d.flavors || []).slice(),
+      foods: (d.foods || []).slice(),
+      opinion: d.opinion || ''
+    };
+  }
+  function hasAnyContent(d) {
+    return !!(String(d.name || '').trim() || d.kind || d.volume_ml || d.abv || d.price_band ||
+      d.repurchase || String(d.opinion || '').trim() || d.flavors.length || d.foods.length ||
+      TASTE_KEYS.some(function (k) { return (d.taste[k] || 0) > 0; }));
+  }
+  function draftPayload() {
+    var d = state.editing.draft;
+    return {
+      name: String(d.name || '').trim(),
+      kind: d.kind,
+      volume_ml: Number(d.volume_ml) || 0,
+      abv: d.abv,
+      price_band: d.price_band,
+      repurchase: d.repurchase,
+      taste: {
+        body: d.taste.body || 0, sweet: d.taste.sweet || 0, alcohol: d.taste.alcohol || 0,
+        soft: d.taste.soft || 0, sour: d.taste.sour || 0, fizz: d.taste.fizz || 0
+      },
+      flavors: d.flavors.slice(),
+      foods: d.foods.slice(),
+      opinion: String(d.opinion || '').trim(),
+      drink_count: Math.max(0, Math.min(999, Number(d.drink_count) || 0))
+    };
+  }
+
+  function chipHtml(edit, value, label) {
+    return '<button type="button" class="chip" data-edit="' + edit + '" data-value="' + esc(value) + '" aria-pressed="false">' + esc(label) + '</button>';
+  }
+
+  function buildEditorOptions() {
+    setHTML('kindChips', KINDS.map(function (v) { return chipHtml('kind', v, v); }).join(''));
+    setHTML('volumeChips', VOLUMES.map(function (v) { return chipHtml('volume', v, v >= 1000 ? '1L+' : v + 'ml'); }).join(''));
+    setHTML('abvChips', ABVS.map(function (v) { return chipHtml('abv', v, v); }).join(''));
+    setHTML('priceChips', PRICES.map(function (v) { return chipHtml('price', v, v); }).join(''));
+    setHTML('flavorChips', FLAVORS.map(function (v) { return chipHtml('flavor', v, v); }).join(''));
+    setHTML('foodChips', FOODS.map(function (v) { return chipHtml('food', v, v); }).join(''));
+    setHTML('repurchaseSeg', ['again', 'soso', 'never'].map(function (k) {
+      return '<button type="button" data-edit="repurchase" data-value="' + k + '" aria-pressed="false">' + esc(REP_LABEL[k]) + '</button>';
+    }).join(''));
+  }
+
+  function renderTasteRows() {
+    if (!state.editing) return;
+    var d = state.editing.draft;
+    var axes = TASTE_AXES.filter(function (a) { return !a.only || d.kind === a.only; });
+    setHTML('tasteRows', axes.map(function (a) {
+      var btns = '';
+      for (var n = 1; n <= 5; n++) {
+        btns += '<button type="button" class="score-btn" data-edit="taste" data-axis="' + a.key + '" data-value="' + n + '" aria-pressed="false">' + n + '</button>';
+      }
+      return '<div class="taste-row"><span class="tname">' + a.label + '</span><div class="seg5">' + btns + '</div></div>';
+    }).join(''));
+    syncEditorUI();
+  }
+
+  function syncEditorUI() {
+    var ed = state.editing;
+    if (!ed) return;
+    var d = ed.draft;
+    Array.from(document.querySelectorAll('#editorSheet [data-edit]')).forEach(function (el) {
+      var kind = el.getAttribute('data-edit');
+      var val = el.getAttribute('data-value');
+      var on = false;
+      if (kind === 'kind') on = d.kind === val;
+      else if (kind === 'volume') on = Number(d.volume_ml) === parseInt(val, 10);
+      else if (kind === 'abv') on = d.abv === val;
+      else if (kind === 'price') on = d.price_band === val;
+      else if (kind === 'flavor') on = d.flavors.indexOf(val) >= 0;
+      else if (kind === 'food') on = d.foods.indexOf(val) >= 0;
+      else if (kind === 'repurchase') on = d.repurchase === val;
+      else if (kind === 'taste') on = Number(d.taste[el.getAttribute('data-axis')]) === parseInt(val, 10);
+      el.classList.toggle('on', on);
+      el.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    var stepper = document.getElementById('volumeStepper');
+    stepper.hidden = !(Number(d.volume_ml) > 0);
+    setText('volVal', fmtMl(d.volume_ml));
+    var cnt = Math.max(0, Number(d.drink_count) || 0);
+    setText('countVal', cnt + '회');
+    var cMinus = document.getElementById('countMinus');
+    if (cMinus) cMinus.disabled = cnt <= 0;
+    setText('editorTitle', ed.isNew ? '새 술' : '정보 수정');
+  }
+
+  function renderEditorPhoto() {
+    var el = document.getElementById('editorPhotoPreview');
+    var url = state.editing ? state.editing.photo : '';
+    if (url) {
+      el.innerHTML = '<img src="' + esc(url) + '" alt="술 사진">';
+      var img = el.querySelector('img');
+      img.addEventListener('error', function () { el.innerHTML = '<span>사진 없음</span>'; });
+    } else {
+      el.innerHTML = '<span>사진 없음</span>';
+    }
+  }
+
+  function showEditorMsg(text, isError) {
+    var el = document.getElementById('editorMsg');
+    if (!text) { el.hidden = true; el.textContent = ''; return; }
+    el.hidden = false;
+    el.textContent = text;
+    el.classList.toggle('err', isError !== false);
+  }
+
+  function syncScrollLock() {
+    var open = !document.getElementById('detailSheet').hidden || !document.getElementById('editorSheet').hidden;
+    document.body.classList.toggle('no-scroll', open);
+  }
+
+  function openEditor(id) {
+    var drink = id ? findDrink(id) : null;
+    if (id && !drink) return;
+    var draft = drink ? draftFromDrink(drink) : blankDraft();
+    state.editing = {
+      id: drink ? drink.id : null,
+      isNew: !drink,
+      draft: draft,
+      photo: drink ? drink.photo : '',
+      dirty: false,
+      saving: false
+    };
+    document.getElementById('nameInput').value = draft.name;
+    document.getElementById('opinionInput').value = draft.opinion;
+    showEditorMsg('');
+    setText('editorTitle', state.editing.isNew ? '새 술' : '정보 수정');
+    renderTasteRows();
+    renderEditorPhoto();
+    syncEditorUI();
+    document.getElementById('editorSheet').hidden = false;
+    syncScrollLock();
+  }
+
+  function closeEditorSheet() {
+    document.getElementById('editorSheet').hidden = true;
+    syncScrollLock();
+  }
+
+  function applyChipEdit(kind, value, axis) {
+    if (!state.editing) return;
+    var d = state.editing.draft;
+    if (kind === 'kind') {
+      d.kind = d.kind === value ? '' : value;
+      renderTasteRows();
+    } else if (kind === 'volume') {
+      var n = parseInt(value, 10) || 0;
+      d.volume_ml = Number(d.volume_ml) === n ? 0 : n;
+    } else if (kind === 'abv') {
+      d.abv = d.abv === value ? '' : value;
+    } else if (kind === 'price') {
+      d.price_band = d.price_band === value ? '' : value;
+    } else if (kind === 'flavor') {
+      toggleIn(d.flavors, value);
+    } else if (kind === 'food') {
+      toggleIn(d.foods, value);
+    } else if (kind === 'repurchase') {
+      d.repurchase = d.repurchase === value ? '' : value;
+    } else if (kind === 'taste') {
+      var s = parseInt(value, 10) || 0;
+      d.taste[axis] = Number(d.taste[axis]) === s ? 0 : s;
+    }
+    state.editing.dirty = true;
+    showEditorMsg('');
+    syncEditorUI();
+  }
+
+  function stepVolume(delta) {
+    if (!state.editing) return;
+    var d = state.editing.draft;
+    var base = Number(d.volume_ml) > 0 ? Number(d.volume_ml) : 500;
+    d.volume_ml = Math.max(50, Math.min(5000, base + delta));
+    state.editing.dirty = true;
+    syncEditorUI();
+  }
+
+  function stepCount(delta) {
+    if (!state.editing) return;
+    var d = state.editing.draft;
+    var base = Math.max(0, Number(d.drink_count) || 0);
+    d.drink_count = Math.max(0, Math.min(999, base + delta));
+    state.editing.dirty = true;
+    syncEditorUI();
+  }
+
+  function setPhotoBusy(busy) {
+    document.getElementById('camBtn').disabled = busy;
+    document.getElementById('albumBtn').disabled = busy;
+  }
+
+  function loadImageFromFile(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        reject(new Error('이 사진은 읽을 수 없어요. 다른 사진을 골라 주세요.'));
+      };
+      img.src = url;
+    });
+  }
+
+  function compressImage(file) {
+    return loadImageFromFile(file).then(function (img) {
+      var w0 = img.naturalWidth || img.width;
+      var h0 = img.naturalHeight || img.height;
+      var maxSide = 480;
+      var scale = Math.min(1, maxSide / Math.max(w0, h0));
+      var w = Math.max(1, Math.round(w0 * scale));
+      var h = Math.max(1, Math.round(h0 * scale));
+      var canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      var type = 'image/webp';
+      var dataUrl = canvas.toDataURL(type, 0.72);
+      if (dataUrl.indexOf('data:image/webp') !== 0) {
+        type = 'image/jpeg';
+        dataUrl = canvas.toDataURL(type, 0.72);
+      }
+      var q = 0.72;
+      while (dataUrl.length > 70000 && q > 0.4) {
+        q -= 0.1;
+        dataUrl = canvas.toDataURL(type, q);
+      }
+      return dataUrl;
+    });
+  }
+
+  function handlePhotoFile(file) {
+    var ed = state.editing;
+    if (!ed || ed.saving) return;
+    showEditorMsg('사진을 준비하는 중…', false);
+    setPhotoBusy(true);
+    compressImage(file).then(function (dataUrl) {
+      if (!state.editing) throw new Error('편집 화면이 닫혀 있어요.');
+      if (state.editing.isNew) {
+        var payload = draftPayload();
+        payload.photo = dataUrl;
+        return apiPost('api/drinks', payload).then(function (res) {
+          addOrReplaceDrink(res.drink);
+          state.editing = {
+            id: res.drink.id,
+            isNew: false,
+            draft: draftFromDrink(res.drink),
+            photo: res.drink.photo,
+            dirty: false,
+            saving: false
+          };
+          document.getElementById('nameInput').value = state.editing.draft.name;
+          document.getElementById('opinionInput').value = state.editing.draft.opinion;
+          renderTasteRows();
+          renderEditorPhoto();
+          syncEditorUI();
+          showEditorMsg('사진으로 술 공간을 만들었어요. 나머지도 버튼으로 채워 보세요.', false);
+          renderAll();
+        });
+      }
+      var id = state.editing.id;
+      return apiPost('api/drinks/' + encodeURIComponent(id) + '/photo', { photo: dataUrl }).then(function (res) {
+        var d = findDrink(id);
+        if (d) { d.photo = res.photo; d.updated_at = res.drink.updated_at; }
+        if (state.editing && state.editing.id === id) state.editing.photo = res.photo;
+        renderEditorPhoto();
+        renderList();
+        if (state.detailId === id) renderDetail();
+        showEditorMsg('사진을 바꿨어요.', false);
+      });
+    }).catch(function (err) {
+      showEditorMsg((err && err.message) || '사진을 올리지 못했어요.', true);
+    }).then(function () {
+      setPhotoBusy(false);
+    });
+  }
+
+  function saveEditor() {
+    var ed = state.editing;
+    if (!ed || ed.saving) return;
+    if (ed.isNew && !hasAnyContent(ed.draft)) {
+      showEditorMsg('사진을 올리거나 술 이름을 먼저 넣어 주세요.', true);
+      return;
+    }
+    ed.saving = true;
+    document.getElementById('editorSave').disabled = true;
+    var payload = draftPayload();
+    var isNew = ed.isNew;
+    var id = ed.id;
+    var req = isNew
+      ? apiPost('api/drinks', payload)
+      : apiPost('api/drinks/' + encodeURIComponent(id), payload);
+    req.then(function (res) {
+      addOrReplaceDrink(res.drink);
+      state.editing = null;
+      document.getElementById('editorSave').disabled = false;
+      closeEditorSheet();
+      renderAll();
+      if (state.detailId && state.detailId === res.drink.id) renderDetail();
+      toast(isNew ? '새 술을 기록했어요' : '저장했어요');
+    }).catch(function (err) {
+      if (state.editing) state.editing.saving = false;
+      document.getElementById('editorSave').disabled = false;
+      showEditorMsg((err && err.message) || '저장하지 못했어요.', true);
+    });
+  }
+
+  function requestCloseEditor() {
+    var ed = state.editing;
+    if (!ed) { closeEditorSheet(); return; }
+    if (!ed.dirty) { state.editing = null; closeEditorSheet(); return; }
+    if (ed.isNew && !hasAnyContent(ed.draft)) { state.editing = null; closeEditorSheet(); return; }
+    saveEditor();
+  }
+
+  // ------------------------------------------------------------ events
+  function bindEvents() {
+    document.getElementById('newBtn').addEventListener('click', function () { openEditor(null); });
+    document.getElementById('searchInput').addEventListener('input', function (e) {
+      state.query = e.target.value;
+      renderList();
+    });
+
+    var listEl = document.getElementById('list');
+    listEl.addEventListener('click', function (e) {
+      var plus = e.target.closest('[data-plus]');
+      if (plus) { e.stopPropagation(); addDrink(plus.getAttribute('data-plus')); return; }
+      var card = e.target.closest('.drink');
+      if (card) openDetail(card.getAttribute('data-id'));
+    });
+    listEl.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      var card = e.target.closest('.drink');
+      if (!card || e.target.closest('button')) return;
+      e.preventDefault();
+      openDetail(card.getAttribute('data-id'));
+    });
+
+    document.getElementById('detailBack').addEventListener('click', closeDetail);
+    document.getElementById('detailEdit').addEventListener('click', function () {
+      if (state.detailId) openEditor(state.detailId);
+    });
+    document.getElementById('detailSheet').addEventListener('click', function (e) {
+      if (e.target === this) closeDetail();
+    });
+    document.getElementById('detailBody').addEventListener('click', function (e) {
+      if (e.target.closest('#detailPlus')) { addDrink(state.detailId); return; }
+      if (e.target.closest('#detailMinus')) {
+        var cur = findDrink(state.detailId);
+        if (cur && (Number(cur.drink_count) || 0) > 0) setDrinkCount(state.detailId, (Number(cur.drink_count) || 0) - 1);
+        return;
+      }
+      var clearBtn = e.target.closest('#reviewClearBtn');
+      if (clearBtn) { handleClearReviewClick(clearBtn); return; }
+      var del = e.target.closest('#deleteBtn');
+      if (del) handleDeleteClick(del);
+    });
+    if (reviewLinkEl) {
+      reviewLinkEl.addEventListener('click', function () {
+        var d = state.detailId ? findDrink(state.detailId) : null;
+        if (d) saveSelectedForReview(d);
+      });
+    }
+
+    var editorSheet = document.getElementById('editorSheet');
+    editorSheet.addEventListener('click', function (e) {
+      if (e.target === editorSheet) { requestCloseEditor(); return; }
+      var el = e.target.closest('[data-edit]');
+      if (el && state.editing) {
+        applyChipEdit(el.getAttribute('data-edit'), el.getAttribute('data-value'), el.getAttribute('data-axis'));
+      }
+    });
+    document.getElementById('editorClose').addEventListener('click', requestCloseEditor);
+    document.getElementById('editorSave').addEventListener('click', saveEditor);
+    document.getElementById('nameInput').addEventListener('input', function (e) {
+      if (!state.editing) return;
+      state.editing.draft.name = e.target.value;
+      state.editing.dirty = true;
+    });
+    document.getElementById('opinionInput').addEventListener('input', function (e) {
+      if (!state.editing) return;
+      state.editing.draft.opinion = e.target.value;
+      state.editing.dirty = true;
+    });
+    document.getElementById('volMinus').addEventListener('click', function () { stepVolume(-50); });
+    document.getElementById('volPlus').addEventListener('click', function () { stepVolume(50); });
+    document.getElementById('countMinus').addEventListener('click', function () { stepCount(-1); });
+    document.getElementById('countPlus').addEventListener('click', function () { stepCount(1); });
+    document.getElementById('camBtn').addEventListener('click', function () {
+      document.getElementById('camInput').click();
+    });
+    document.getElementById('albumBtn').addEventListener('click', function () {
+      document.getElementById('albumInput').click();
+    });
+    ['camInput', 'albumInput'].forEach(function (id) {
+      document.getElementById(id).addEventListener('change', function (e) {
+        var file = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (file) handlePhotoFile(file);
+      });
+    });
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState !== 'visible' || state.editing) return;
+      apiGet('api/state').then(function (j) { if (j && j.ok !== false) applyState(j); }).catch(function () {});
+    });
+
+    var noticeBtn = document.getElementById('noticeBtn');
+    if (noticeBtn) noticeBtn.addEventListener('click', openNotice);
+    var buildBtn = document.getElementById('buildBtn');
+    if (buildBtn) buildBtn.addEventListener('click', function () {
+      document.getElementById('buildSheet').hidden = false;
+      preloadBundle();
+    });
+    var bundleBtn = document.getElementById('bundleBtn');
+    if (bundleBtn) bundleBtn.addEventListener('click', function () {
+      if (bundleUrl) { saveBundle(); return; }
+      setText('bundleChip', '준비 중…');
+      preloadBundle();
+    });
+    document.addEventListener('click', function (e) {
+      var c = e.target && e.target.closest ? e.target.closest('[data-close]') : null;
+      if (!c) return;
+      var el = document.getElementById(c.getAttribute('data-close'));
+      if (el) el.hidden = true;
+    });
+  }
+
+  function applyState(j) {
+    ME = {
+      role: j.role || 'viewer',
+      is_owner: !!j.is_owner,
+      can_edit: !!j.can_edit,
+      owner_stats: j.owner_stats || ME.owner_stats || null
+    };
+    applyLoad(j);
+    renderUsersBadge();
+  }
+
+  function boot() {
+    buildEditorOptions();
+    bindEvents();
+    setText('verChip', 'v' + VERSION);
+    apiGet('api/state').then(function (j) {
+      if (!j || j.ok === false) throw new Error('state');
+      applyState(j);
+      checkNotice();
+    }).catch(function () {
+      // 보기 전용 링크(서버 응답 없음) — 마지막 api/load 응답(window.initialData)으로 그린다.
+      ME = { role: 'viewer', is_owner: false, can_edit: false, owner_stats: null, view_only: true };
+      var init = window.initialData;
+      if (init && init.ok && Array.isArray(init.drinks)) {
+        applyLoad(init);
+        checkNotice();
+      } else {
+        ME.view_only = false;
+        ME.load_error = true;
+        applyLoad({ drinks: [] });
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();
+</script>
+</body>
+</html>
