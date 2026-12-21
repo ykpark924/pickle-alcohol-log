@@ -1,37 +1,42 @@
 """술정리 관리소 — personal liquor log (공용 배포 앱).
 
 What lives here
-  · drinks        술 한 종 = 카드 하나. 주종·용량·도수·가격대·테이스트 5축(+막걸리 탄산감)
-                  · 플레이버/안주 태그 · 재구매 판정 · 의견 · 보편적 평가(public_review)
-                  · 마신 횟수 · 사진 버전.
+  · drinks        술 한 종 = 카드 하나. owner_id = 등록한 사람(X-User). 주종·용량·도수·가격대·
+                  테이스트 5축(+막걸리 탄산감) · 플레이버/안주 태그 · 재구매 판정 · 의견 ·
+                  보편적 평가(public_review) · 마신 횟수 · 사진 버전.
   · drink_logs    [🥃 +1회] 를 누를 때마다 쌓이는 날짜·시각 이력.
   · photos/       DATA_DIR/photos/<id>.<webp|jpg|png> — 사진 바이너리는 JSON 에 절대 싣지 않고
                   GET api/photo/<id> 로만 내려준다(API 응답 192KB 한도 · load 응답 가볍게).
   · meta          sample_seeded — 새 DB 첫 열림에 예시 1건을 넣었는지 표시(지워도 다시 넣지 않는다).
+                  migr_owner — 사람별로 나누기 전 한 목록을 방장 몫으로 1회 옮겼는지 표시.
   · app_visitors  앱을 연 사람별 한 줄(owner·member 만). 방장 화면의 `N명` 배지는 방장에게만 나간다.
 
+술 기록은 **등록한 사람에게만** 보이고 그 사람만 고칠 수 있다. 함께 쓰기로 들어온 사람도
+자기 술만 보고 자기 술만 만든다. 방장이 나만 쓰던 때 올린 행은 1회 방장 몫으로 옮긴다.
+
 API (agent can also call these directly — e.g. after reading a bottle label in chat)
-  GET  api/load                  전체 목록(사진은 URL 만). 결정적 응답 — 시간·랜덤 없음.
-                                 보기 전용 링크가 여는 응답이기도 하다.
-  GET  api/state                 api/load 와 같은 목록 + 지금 사람의 role·is_owner·can_edit
-                                 (+ 방장에게만 owner_stats)
-  GET  api/drinks/<id>           한 술 + 음용 이력.
+  GET  api/load                  보기 전용 링크·--shared 가 여는 응답 — 술 기록 0건 · locked · 안내.
+                                 결정적 응답 — 시간·랜덤 없음. 개인 자료를 절대 담지 않는다.
+  GET  api/state                 이 사람의 술 목록 + 지금 사람의 role·is_owner·can_edit
+                                 (+ 방장에게만 owner_stats). viewer(헤더 없음)는 빈 목록.
+  GET  api/drinks/<id>           한 술 + 음용 이력. 내 술이 아니면 404.
   POST api/drinks                새 술 등록 {name, kind, volume_ml, abv, price_band, repurchase,
                                  taste:{body,sweet,alcohol,soft,sour,fizz}, flavors, foods,
                                  opinion, public_review, photo(dataURL), count(기본 1)}
-  POST api/drinks/<id>           정보 수정(보낸 항목만 바꾼다 · drink_count 도 바꾼다)
-  POST api/drinks/<id>/drink     +1회 {note?, at?} → drink_count+1 + drink_logs 한 줄
-  POST api/drinks/<id>/photo     사진 넣기/바꾸기 {photo: dataURL}
-  POST api/drinks/<id>/delete    숨기기(되돌리기 가능)
-  POST api/drinks/<id>/restore   되돌리기
-  GET  api/photo/<id>            사진 바이너리
+  POST api/drinks/<id>           정보 수정(보낸 항목만 바꾼다 · drink_count 도 바꾼다) — 내 술만
+  POST api/drinks/<id>/drink     +1회 {note?, at?} → drink_count+1 + drink_logs 한 줄 — 내 술만
+  POST api/drinks/<id>/photo     사진 넣기/바꾸기 {photo: dataURL} — 내 술만
+  POST api/drinks/<id>/delete    숨기기(되돌리기 가능) — 내 술만
+  POST api/drinks/<id>/restore   되돌리기 — 내 술만
+  GET  api/photo/<id>            사진 바이너리 — 내 술의 사진만
   GET  api/bundle                설치 파일(.zip) — 페이지·서버 코드·원본 상자(bundle_source.py)
 
 신원은 페이지가 붙여 주는 X-User · X-User-Role 두 헤더로만 정한다.
-헤더가 없으면 viewer 이고, 기록을 바꾸는 요청은 403 이다.
+헤더가 없으면 viewer 이고, 기록을 바꾸는 요청은 403, 남의 술을 보거나 건드리는 요청은 404 다.
 
-새로 설치한 빈 DB(drinks 행 0, 삭제 포함) 첫 열림에는 예시 「티처스 하이랜드 크림 (Teacher's)」
-1건을 딱 한 번 넣는다. 이미 술이 있는 DB(기존 사용자)에는 넣지 않는다.
+새로 설치한 빈 DB(drinks 행 0, 삭제 포함)에서 처음 연 사람(owner·member)에게 예시
+「티처스 하이랜드 크림 (Teacher's)」 1건을 딱 한 번 넣는다. 이미 술이 있는 DB(기존 사용자)에는
+넣지 않는다. 예시 id 는 소유자마다 다르되 늘 같다(sample-teachers01-<소유자 앞 8자>).
 """
 import base64
 import io
@@ -60,7 +65,12 @@ DATA_DIR = os.environ.get("DATA_DIR", ".")
 DB_PATH = os.path.join(DATA_DIR, "alcohol.db")
 PHOTO_DIR = os.path.join(DATA_DIR, "photos")
 
-APP_VERSION = "2026.12.21-r4"
+APP_VERSION = "2026.12.21-r5"
+
+# 사람별로 나누기 전의 한 목록은 방장(박영규 님)의 것이다. 술정리 관리소에서 방장의 X-User 로
+# 확인된 값(api/state my_user_id · app_visitors owner 행)이다. X-User 는 앱마다 따로 발급된다.
+LEGACY_OWNER_ID = "57809bfd-401e-4edb-a201-d0d065a9e3df"
+LOCKED_NOTE = "술 기록은 등록한 사람의 화면에서만 보여요."
 
 # ---------------------------------------------------------------- 어휘
 KINDS = ("막걸리", "전통주·약주", "증류소주", "위스키", "와인", "사케", "맥주", "유사맥주", "기타")
@@ -103,7 +113,7 @@ MAX_TIME_MS = 4102444800000   # 2100-01-01
 # 새로 설치한 빈 DB 첫 열림에만 넣는 예시 1건. 개인 감상·개인 사진은 넣지 않는다.
 # 시드 뒤 meta.sample_seeded = '1' 을 남겨, 사용자가 지워도 다시 생기지 않게 한다.
 SAMPLE_SEED_KEY = "sample_seeded"
-SAMPLE_DRINK_ID = "sample-teachers01"
+SAMPLE_DRINK_ID = "sample-teachers01"   # 소유자별 id 는 sample_drink_id() 가 뒤에 꼬리를 붙인다
 SAMPLE_AT = 1797778800000     # 2026-12-21 00:00 KST — 늘 같은 값이라 api/load 가 결정적이다
 SAMPLE_DRINK = {
     "name": "티처스 하이랜드 크림 (Teacher's)",
@@ -259,6 +269,7 @@ def parse_update_fields(body, row):
 SCHEMA_DRINKS = """
 CREATE TABLE IF NOT EXISTS drinks (
     id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL DEFAULT '',
     name TEXT NOT NULL DEFAULT '',
     kind TEXT NOT NULL DEFAULT '',
     volume_ml INTEGER NOT NULL DEFAULT 0,
@@ -308,13 +319,18 @@ CREATE TABLE IF NOT EXISTS app_visitors (
 def ensure_columns(conn):
     """이미 있는 DB 에 빠진 컬럼을 데이터 그대로 둔 채로 더한다."""
     cols = {r[1] for r in conn.execute("PRAGMA table_info(drinks)")}
-    if "public_review" not in cols:
+    for name, ddl in (
+        ("public_review", "TEXT NOT NULL DEFAULT ''"),
+        ("owner_id", "TEXT NOT NULL DEFAULT ''"),
+    ):
+        if name in cols:
+            continue
         try:
-            conn.execute("ALTER TABLE drinks ADD COLUMN public_review TEXT NOT NULL DEFAULT ''")
+            conn.execute("ALTER TABLE drinks ADD COLUMN %s %s" % (name, ddl))
         except sqlite3.OperationalError:
             # 두 요청이 동시에 처음 열었을 때 한쪽은 이미 더해져 있을 수 있다.
             cols2 = {r[1] for r in conn.execute("PRAGMA table_info(drinks)")}
-            if "public_review" not in cols2:
+            if name not in cols2:
                 raise
 
 
@@ -328,20 +344,39 @@ def set_meta(conn, key, value):
                  "ON CONFLICT(k) DO UPDATE SET v = excluded.v", (key, str(value)))
 
 
-def insert_sample_drink(conn):
-    """첫 설치 예시 1건(사진 없음 · 마신 횟수 1 · 이력 1줄)."""
+def sample_drink_id(owner_id):
+    """소유자마다 겹치지 않으면서 늘 같은 예시 id (사진 id 규칙에도 맞는 문자만)."""
+    tag = re.sub(r"[^0-9a-zA-Z]", "", owner_id or "")[:8] or "guest"
+    return "%s-%s" % (SAMPLE_DRINK_ID, tag)
+
+
+def migrate_owner(conn):
+    """한 번만: 사람별로 나누기 전의 한 목록(owner_id='')을 방장 몫으로 옮긴다.
+
+    한 번 돌고 나면 다시 돌지 않으므로, 뒤에 다른 사람이 만든 술은 건드리지 않는다.
+    """
+    if get_meta(conn, "migr_owner") == "1":
+        return
+    conn.execute("UPDATE drinks SET owner_id = ? WHERE COALESCE(owner_id, '') = ''",
+                 (LEGACY_OWNER_ID,))
+    set_meta(conn, "migr_owner", "1")
+    conn.commit()
+
+
+def insert_sample_drink(conn, drink_id, owner_id):
+    """첫 설치 예시 1건(사진 없음 · 마신 횟수 1 · 이력 1줄)을 그 사람 몫으로 넣는다."""
     s = SAMPLE_DRINK
     t = s["taste"]
     conn.execute(
         """
-        INSERT INTO drinks (id, name, kind, volume_ml, abv, price_band, repurchase,
+        INSERT INTO drinks (id, owner_id, name, kind, volume_ml, abv, price_band, repurchase,
             taste_body, taste_sweet, taste_alcohol, taste_soft, taste_sour, taste_fizz,
             flavors, foods, opinion, public_review, drink_count, last_drink_at, photo_ver,
             created_at, updated_at, deleted_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 0)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 0)
         """,
         (
-            SAMPLE_DRINK_ID, s["name"], s["kind"], s["volume_ml"], s["abv"], s["price_band"],
+            drink_id, owner_id, s["name"], s["kind"], s["volume_ml"], s["abv"], s["price_band"],
             s["repurchase"], t["body"], t["sweet"], t["alcohol"], t["soft"], t["sour"], t["fizz"],
             json.dumps(s["flavors"], ensure_ascii=False),
             json.dumps(s["foods"], ensure_ascii=False),
@@ -350,17 +385,18 @@ def insert_sample_drink(conn):
     )
     conn.execute(
         "INSERT INTO drink_logs (drink_id, drank_at, note) VALUES (?, ?, '')",
-        (SAMPLE_DRINK_ID, SAMPLE_AT),
+        (drink_id, SAMPLE_AT),
     )
 
 
-def ensure_sample_seed(conn):
-    """빈 DB(drinks 행 0 · 삭제 포함) 첫 열림에만 예시 1건을 넣는다.
+def ensure_sample_seed(conn, owner_id):
+    """빈 DB(drinks 행 0 · 삭제 포함)에서 처음 연 사람에게만 예시 1건을 넣는다.
 
-    이미 술이 있는 DB(기존 사용자)에는 넣지 않고, 어느 경우든 sample_seeded='1' 을 남긴다.
+    신원(X-User)을 안 뒤에 불러야 그 사람 몫(owner_id)으로 넣을 수 있다. 이미 술이 있는
+    DB(기존 사용자)에는 넣지 않고, 어느 경우든 sample_seeded='1' 을 남긴다.
     그래서 사용자가 예시를 지워도 다시 나타나지 않는다.
     """
-    if get_meta(conn, SAMPLE_SEED_KEY) == "1":
+    if not owner_id or get_meta(conn, SAMPLE_SEED_KEY) == "1":
         return
     try:
         conn.execute("BEGIN IMMEDIATE")   # 두 요청이 동시에 처음 열어도 한 번만 시드된다
@@ -372,7 +408,7 @@ def ensure_sample_seed(conn):
             return
         total = conn.execute("SELECT COUNT(*) AS c FROM drinks").fetchone()["c"]
         if int(total) == 0:
-            insert_sample_drink(conn)
+            insert_sample_drink(conn, sample_drink_id(owner_id), owner_id)
         set_meta(conn, SAMPLE_SEED_KEY, "1")
         conn.commit()
     except Exception:  # noqa: BLE001
@@ -389,10 +425,11 @@ def get_db():
     ensure_columns(conn)
     conn.execute(SCHEMA_LOGS)
     conn.execute("CREATE INDEX IF NOT EXISTS idx_logs_drink ON drink_logs(drink_id, drank_at DESC, id DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_drinks_owner ON drinks(owner_id)")
     conn.execute(SCHEMA_META)
     conn.execute(SCHEMA_VISITORS)
     conn.commit()
-    ensure_sample_seed(conn)
+    migrate_owner(conn)
     return conn
 
 
@@ -556,28 +593,56 @@ def _json_list(text):
         return []
 
 
-def load_payload(conn):
-    rows = conn.execute(
-        "SELECT * FROM drinks WHERE deleted_at = 0 ORDER BY updated_at DESC, id ASC"
-    ).fetchall()
+def options_payload():
     return {
-        "ok": True,
-        "version": APP_VERSION,
-        "drinks": [drink_dict(conn, r) for r in rows],
-        "options": {
-            "kinds": list(KINDS),
-            "abv": list(ABV_BANDS),
-            "price": list(PRICE_BANDS),
-            "flavors": list(FLAVORS),
-            "foods": list(FOODS),
-            "repurchase": list(REPURCHASES),
-        },
+        "kinds": list(KINDS),
+        "abv": list(ABV_BANDS),
+        "price": list(PRICE_BANDS),
+        "flavors": list(FLAVORS),
+        "foods": list(FOODS),
+        "repurchase": list(REPURCHASES),
     }
 
 
-def active_row(conn, drink_id):
+def drinks_for(conn, owner_id):
+    """그 사람의 술 목록(삭제 안 된 것). owner_id 가 비면 빈 목록."""
+    if not owner_id:
+        return []
+    rows = conn.execute(
+        "SELECT * FROM drinks WHERE deleted_at = 0 AND owner_id = ? "
+        "ORDER BY updated_at DESC, id ASC",
+        (owner_id,),
+    ).fetchall()
+    return [drink_dict(conn, r) for r in rows]
+
+
+def load_payload():
+    """api/load — 보기 전용 링크·--shared 가 여는 응답.
+
+    주소를 아는 누구나 받는 응답이라 개인 기록은 한 건도 담지 않는다.
+    (화면은 열릴 때마다 자기 신원으로 api/state 를 불러 자기 술만 받는다)
+    """
+    return {
+        "ok": True,
+        "version": APP_VERSION,
+        "drinks": [],
+        "locked": True,
+        "note": LOCKED_NOTE,
+        "options": options_payload(),
+    }
+
+
+def active_row(conn, drink_id, owner_id):
     return conn.execute(
-        "SELECT * FROM drinks WHERE id = ? AND deleted_at = 0", (drink_id,)
+        "SELECT * FROM drinks WHERE id = ? AND deleted_at = 0 AND owner_id = ?",
+        (drink_id, owner_id),
+    ).fetchone()
+
+
+def owned_row(conn, drink_id, owner_id):
+    return conn.execute(
+        "SELECT * FROM drinks WHERE id = ? AND owner_id = ?",
+        (drink_id, owner_id),
     ).fetchone()
 
 
@@ -585,16 +650,13 @@ def active_row(conn, drink_id):
 
 @app.get("/api/load")
 def load():
-    conn = get_db()
-    try:
-        return jsonify(load_payload(conn))
-    finally:
-        conn.close()
+    """보기 전용 링크가 여는 응답 — 술 기록은 절대 담지 않는다."""
+    return jsonify(load_payload())
 
 
 @app.get("/api/state")
 def state():
-    """앱이 여는 응답 — 목록 + 지금 사람의 역할, 방장에게는 사용자 수(owner_stats)."""
+    """앱이 여는 응답 — 이 사람의 술 목록 + 역할, 방장에게는 사용자 수(owner_stats)."""
     conn = get_db()
     try:
         user_id, role = get_caller()
@@ -602,8 +664,20 @@ def state():
         can_edit = user_id != "" and role in ("owner", "member")
         if can_edit:
             record_visitor(conn, user_id, role)
-        data = load_payload(conn)
-        data.update(role=role, is_owner=owner, can_edit=can_edit, my_user_id=user_id)
+            ensure_sample_seed(conn, user_id)
+        data = {
+            "ok": True,
+            "version": APP_VERSION,
+            "drinks": drinks_for(conn, user_id) if can_edit else [],
+            "locked": not can_edit,
+            "options": options_payload(),
+            "role": role,
+            "is_owner": owner,
+            "can_edit": can_edit,
+            "my_user_id": user_id,
+        }
+        if not can_edit:
+            data["note"] = LOCKED_NOTE
         if owner:
             data["owner_stats"] = owner_stats(conn)
         return jsonify(data)
@@ -613,9 +687,12 @@ def state():
 
 @app.get("/api/drinks/<drink_id>")
 def get_drink(drink_id):
+    user_id, role = get_caller()
+    if not user_id or role not in ("owner", "member"):
+        return jsonify(ok=False, message="그 술을 찾을 수 없어요."), 404
     conn = get_db()
     try:
-        row = active_row(conn, drink_id)
+        row = active_row(conn, drink_id, user_id)
         if not row:
             return jsonify(ok=False, message="그 술을 찾을 수 없어요."), 404
         return jsonify(ok=True, drink=drink_dict(conn, row))
@@ -628,6 +705,7 @@ def create_drink():
     denied = write_denied()
     if denied:
         return denied
+    user_id, _role = get_caller()
     body = request.get_json(silent=True) or {}
     if not isinstance(body, dict):
         return jsonify(ok=False, message="요청 형식이 올바르지 않아요."), 400
@@ -652,14 +730,14 @@ def create_drink():
         last_at = at if count > 0 else 0
         conn.execute(
             """
-            INSERT INTO drinks (id, name, kind, volume_ml, abv, price_band, repurchase,
+            INSERT INTO drinks (id, owner_id, name, kind, volume_ml, abv, price_band, repurchase,
                 taste_body, taste_sweet, taste_alcohol, taste_soft, taste_sour, taste_fizz,
                 flavors, foods, opinion, public_review, drink_count, last_drink_at, photo_ver,
                 created_at, updated_at, deleted_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
             """,
             (
-                did, f["name"], f["kind"], f["volume_ml"], f["abv"], f["price_band"],
+                did, user_id, f["name"], f["kind"], f["volume_ml"], f["abv"], f["price_band"],
                 f["repurchase"], f["taste"]["body"], f["taste"]["sweet"], f["taste"]["alcohol"],
                 f["taste"]["soft"], f["taste"]["sour"], f["taste"]["fizz"],
                 json.dumps(f["flavors"], ensure_ascii=False),
@@ -684,12 +762,13 @@ def update_drink(drink_id):
     denied = write_denied()
     if denied:
         return denied
+    user_id, _role = get_caller()
     body = request.get_json(silent=True) or {}
     if not isinstance(body, dict):
         return jsonify(ok=False, message="요청 형식이 올바르지 않아요."), 400
     conn = get_db()
     try:
-        row = active_row(conn, drink_id)
+        row = active_row(conn, drink_id, user_id)
         if not row:
             return jsonify(ok=False, message="그 술을 찾을 수 없어요."), 404
         try:
@@ -752,14 +831,15 @@ def update_drink(drink_id):
 
 @app.post("/api/drinks/<drink_id>/drink")
 def log_drink(drink_id):
-    """[🥃 +1회] — 마신 횟수 +1, 음용 이력 한 줄 추가."""
+    """[🥃 +1회] — 마신 횟수 +1, 음용 이력 한 줄 추가 (내 술만)."""
     denied = write_denied()
     if denied:
         return denied
+    user_id, _role = get_caller()
     body = request.get_json(silent=True) or {}
     conn = get_db()
     try:
-        row = active_row(conn, drink_id)
+        row = active_row(conn, drink_id, user_id)
         if not row:
             return jsonify(ok=False, message="그 술을 찾을 수 없어요."), 404
         now = now_ms()
@@ -767,8 +847,8 @@ def log_drink(drink_id):
         note = clean_str(body.get("note"), 200)
         conn.execute(
             "UPDATE drinks SET drink_count = drink_count + 1, last_drink_at = ?, updated_at = ? "
-            "WHERE id = ?",
-            (at, now, drink_id),
+            "WHERE id = ? AND owner_id = ?",
+            (at, now, drink_id, user_id),
         )
         conn.execute(
             "INSERT INTO drink_logs (drink_id, drank_at, note) VALUES (?, ?, ?)",
@@ -786,10 +866,11 @@ def set_photo(drink_id):
     denied = write_denied()
     if denied:
         return denied
+    user_id, _role = get_caller()
     body = request.get_json(silent=True) or {}
     conn = get_db()
     try:
-        row = active_row(conn, drink_id)
+        row = active_row(conn, drink_id, user_id)
         if not row:
             return jsonify(ok=False, message="그 술을 찾을 수 없어요."), 404
         if not body.get("photo"):
@@ -800,8 +881,8 @@ def set_photo(drink_id):
             return jsonify(ok=False, message=str(exc)), 400
         now = now_ms()
         conn.execute(
-            "UPDATE drinks SET photo_ver = ?, updated_at = ? WHERE id = ?",
-            (now, now, drink_id),
+            "UPDATE drinks SET photo_ver = ?, updated_at = ? WHERE id = ? AND owner_id = ?",
+            (now, now, drink_id, user_id),
         )
         conn.commit()
         row = conn.execute("SELECT * FROM drinks WHERE id = ?", (drink_id,)).fetchone()
@@ -815,15 +896,16 @@ def delete_drink(drink_id):
     denied = write_denied()
     if denied:
         return denied
+    user_id, _role = get_caller()
     conn = get_db()
     try:
-        row = active_row(conn, drink_id)
+        row = active_row(conn, drink_id, user_id)
         if not row:
             return jsonify(ok=False, message="이미 없는 술이에요."), 404
         now = now_ms()
         conn.execute(
-            "UPDATE drinks SET deleted_at = ?, updated_at = ? WHERE id = ?",
-            (now, now, drink_id),
+            "UPDATE drinks SET deleted_at = ?, updated_at = ? WHERE id = ? AND owner_id = ?",
+            (now, now, drink_id, user_id),
         )
         conn.commit()
         return jsonify(ok=True, id=drink_id)
@@ -836,15 +918,16 @@ def restore_drink(drink_id):
     denied = write_denied()
     if denied:
         return denied
+    user_id, _role = get_caller()
     conn = get_db()
     try:
-        row = conn.execute("SELECT * FROM drinks WHERE id = ?", (drink_id,)).fetchone()
+        row = owned_row(conn, drink_id, user_id)
         if not row:
             return jsonify(ok=False, message="그 술을 찾을 수 없어요."), 404
         now = now_ms()
         conn.execute(
-            "UPDATE drinks SET deleted_at = 0, updated_at = ? WHERE id = ?",
-            (now, drink_id),
+            "UPDATE drinks SET deleted_at = 0, updated_at = ? WHERE id = ? AND owner_id = ?",
+            (now, drink_id, user_id),
         )
         conn.commit()
         row = conn.execute("SELECT * FROM drinks WHERE id = ?", (drink_id,)).fetchone()
@@ -855,8 +938,18 @@ def restore_drink(drink_id):
 
 @app.get("/api/photo/<drink_id>")
 def get_photo(drink_id):
+    """사진 바이너리 — 내 술의 사진만. 남의 것이거나 viewer 면 404."""
+    user_id, role = get_caller()
+    if not user_id or role not in ("owner", "member"):
+        return jsonify(ok=False, message="사진을 찾을 수 없어요."), 404
     if not PHOTO_ID_RE.match(drink_id or ""):
         return jsonify(ok=False, message="사진을 찾을 수 없어요."), 404
+    conn = get_db()
+    try:
+        if not owned_row(conn, drink_id, user_id):
+            return jsonify(ok=False, message="사진을 찾을 수 없어요."), 404
+    finally:
+        conn.close()
     path, ext = photo_path_for(drink_id)
     if not path:
         return jsonify(ok=False, message="사진이 없어요."), 404
@@ -864,7 +957,7 @@ def get_photo(drink_id):
         data = fh.read()
     mime = {"webp": "image/webp", "jpg": "image/jpeg", "png": "image/png"}[ext]
     resp = Response(data, mimetype=mime)
-    resp.headers["Cache-Control"] = "public, max-age=86400"
+    resp.headers["Cache-Control"] = "private, max-age=86400"
     return resp
 
 
